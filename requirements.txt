@@ -1,0 +1,10 @@
+flask
+psycopg[binary]
+python-dotenv
+flask
+psycopg2-binary
+python-dotenv
+flask
+psycopg2-binary
+python-dotenv
+Flask-WTF>=1.2,<2

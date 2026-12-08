@@ -1,0 +1,21 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Admin account{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Admin account</h1>
+<div class="adm-card p-5 mt-3 max-w-lg">
+    <dl class="text-sm space-y-1">
+        <div><dt class="inline sr-muted">Email:</dt> <dd class="inline">{{ admin.email }}</dd></div>
+        <div><dt class="inline sr-muted">Name:</dt> <dd class="inline">{{ admin.display_name }}</dd></div>
+        <div><dt class="inline sr-muted">Last sign-in:</dt> <dd class="inline">{{ admin.last_login_at.strftime('%d %b %Y, %H:%M') if admin.last_login_at else '—' }}</dd></div>
+    </dl>
+    <h2 class="sr-section-title mt-5">Change password</h2>
+    <form method="POST" class="space-y-2 mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="password" name="current_password" required placeholder="Current password" autocomplete="current-password" class="input input-bordered input-sm w-full rounded-lg">
+        <input type="password" name="new_password" required minlength="12" maxlength="128" placeholder="New password (12+ characters, a letter and a number)" autocomplete="new-password" class="input input-bordered input-sm w-full rounded-lg">
+        <input type="password" name="confirm_password" required minlength="12" maxlength="128" placeholder="New password again" autocomplete="new-password" class="input input-bordered input-sm w-full rounded-lg">
+        <button class="btn btn-sm brand-button rounded-lg">Change password</button>
+    </form>
+    <p class="text-xs sr-muted mt-3">Forgot it? On the computer that runs Silk Route: <code>flask --app app create-global-admin --email {{ admin.email }} --reset-password</code></p>
+</div>
+{% endblock %}

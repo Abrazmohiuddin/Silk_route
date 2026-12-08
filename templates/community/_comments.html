@@ -1,0 +1,102 @@
+{# Comments for a post or Clip. Needs: post, comments, limits. Optional: compact (Clips side panel).
+   In compact mode forms carry .js-panel-form and the Clips page submits them with fetch and reloads this panel. #}
+{% from "_icons.html" import icon %}
+{% set panel_cls = 'js-panel-form' if compact else '' %}
+
+{% macro comment_block(c, is_reply=false) %}
+<div id="c{{ c.comment_id }}" class="flex gap-2.5 scroll-mt-20 {{ 'mt-3' if is_reply else '' }}">
+    {% if c.placeholder %}
+        <span class="avatar-chip avatar-round w-7 h-7 text-[10px] shrink-0 opacity-50">–</span>
+        <div class="min-w-0 flex-1">
+            <p class="text-sm italic sr-muted py-1">This comment isn't available.</p>
+    {% else %}
+        <a href="{{ url_for('user_profile', username=c.author_username) }}" class="avatar-chip avatar-round w-7 h-7 text-[10px] shrink-0" aria-label="{{ c.author_name }}'s profile">
+            {% if c.author_avatar_url %}<img src="{{ c.author_avatar_url }}" alt="">{% else %}{{ c.author_name|initials }}{% endif %}
+        </a>
+        <div class="min-w-0 flex-1">
+            <div class="rounded-xl bg-base-200 px-3 py-2">
+                <div class="text-[12px] leading-tight">
+                    <a href="{{ url_for('user_profile', username=c.author_username) }}" class="font-semibold hover:underline">{{ c.author_name }}</a>
+                    {% if c.author_id == post.author_id %}<span class="tag ml-1">Author</span>{% endif %}
+                    <span class="sr-muted ml-1"><time title="{{ c.created_at.strftime('%d %b %Y, %I:%M %p') }}">{{ c.created_at|relative_time }}</time>{% if c.updated_at %} · edited{% endif %}</span>
+                </div>
+                <p class="text-sm mt-0.5 whitespace-pre-line cm-body">{{ c.body }}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-0.5 mt-0.5 -ml-1.5">
+                <form method="POST" action="{{ url_for('community_like_comment', comment_id=c.comment_id) }}" class="js-toggle">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="like_action" value="{{ 'unlike' if c.liked else 'like' }}" data-toggle-field data-on="like" data-off="unlike">
+                    <button type="submit" class="icon-btn like-btn !h-7 !text-xs" aria-pressed="{{ 'true' if c.liked else 'false' }}" aria-label="Like comment">
+                        {{ icon('heart', '!w-3.5 !h-3.5') }}<span data-count>{{ c.like_count }}</span>
+                    </button>
+                </form>
+
+                <details class="cm-menu">
+                    <summary class="icon-btn !h-7 !text-xs">Reply</summary>
+                    <form method="POST" action="{{ url_for('community_add_comment', post_id=post.post_id) }}" class="mt-1.5 ml-1.5 space-y-2 w-full {{ 'js-panel-form' if compact }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="parent_id" value="{{ c.comment_id }}">
+                        <textarea name="body" required maxlength="{{ limits.COMMENT_MAX }}" rows="2"
+                                  placeholder="Reply to {{ c.author_name }}" class="textarea textarea-bordered textarea-sm w-full"></textarea>
+                        <button type="submit" class="btn brand-button btn-xs rounded-lg">Reply</button>
+                    </form>
+                </details>
+
+                {% if c.author_id == g.user.user_id %}
+                    <details class="cm-menu">
+                        <summary class="icon-btn !h-7 !text-xs">Edit</summary>
+                        <form method="POST" action="{{ url_for('community_edit_comment', comment_id=c.comment_id) }}" class="mt-1.5 ml-1.5 space-y-2 {{ 'js-panel-form' if compact }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <textarea name="body" required maxlength="{{ limits.COMMENT_MAX }}" rows="3" class="textarea textarea-bordered textarea-sm w-full">{{ c.body }}</textarea>
+                            <button type="submit" class="btn brand-button btn-xs rounded-lg">Save</button>
+                        </form>
+                    </details>
+                    <form method="POST" action="{{ url_for('community_delete_comment', comment_id=c.comment_id) }}" class="{{ 'js-panel-form' if compact }}"
+                          data-confirm="Your comment will be removed. Replies to it stay, shown under a placeholder." data-confirm-title="Delete this comment?" data-confirm-action="Delete">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="icon-btn !h-7 !text-xs">Delete</button>
+                    </form>
+                {% else %}
+                    <button type="button" class="icon-btn !h-7 !text-xs" data-report-content="comment" data-report-id="{{ c.comment_id }}">Report</button>
+                {% endif %}
+            </div>
+    {% endif %}
+
+            {% if c.replies %}
+                <div class="mt-1 pl-3 border-l-2 border-base-300">
+                    {% for r in c.replies %}{{ comment_block(r, true) }}{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+</div>
+{% endmacro %}
+
+<div class="{{ 'p-4' if compact else '' }}">
+    {% if compact %}
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="sr-section-title">Comments <span class="sr-muted font-semibold">{{ post.comment_count }}</span></h2>
+            <button type="button" class="icon-btn" data-close-comments aria-label="Close comments">{{ icon('x') }}</button>
+        </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('community_add_comment', post_id=post.post_id) }}" class="flex gap-2.5 items-start {{ panel_cls }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="avatar-chip avatar-round w-7 h-7 text-[10px] shrink-0 mt-1">
+            {% if g.user.avatar_url %}<img src="{{ g.user.avatar_url }}" alt="">{% else %}{{ g.user.full_name|initials }}{% endif %}
+        </span>
+        <div class="flex-1 space-y-2">
+            <textarea name="body" required maxlength="{{ limits.COMMENT_MAX }}" rows="2"
+                      placeholder="Add a comment" class="textarea textarea-bordered w-full text-sm" aria-label="Add a comment"></textarea>
+            <button type="submit" class="btn brand-button btn-sm rounded-lg">Comment</button>
+        </div>
+    </form>
+
+    <div class="mt-5 space-y-4">
+        {% for c in comments %}
+            {{ comment_block(c) }}
+        {% else %}
+            <p class="text-sm sr-muted">No comments yet. Start the conversation.</p>
+        {% endfor %}
+    </div>
+</div>

@@ -1,0 +1,29 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Activity log{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Activity log</h1>
+<p class="text-sm sr-muted">Every admin action. This log can't be edited or deleted.</p>
+<form method="GET" class="flex gap-2 mt-3 mb-3">
+    <select name="action" class="select select-bordered select-sm rounded-lg" aria-label="Action">
+        <option value="">All actions</option>
+        {% for a in actions %}<option value="{{ a }}" {{ 'selected' if action == a }}>{{ a.replace('_', ' ')|capitalize }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm brand-button rounded-lg">Filter</button>
+</form>
+<div class="adm-card adm-table-wrap">
+    {% if rows %}
+    <table class="adm-table">
+        <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>On</th><th>Reason</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+            <tr><td class="whitespace-nowrap">{{ r.created_at.strftime('%d %b %Y, %H:%M:%S') }}</td>
+                <td class="text-xs">{{ r.admin_email or '—' }}</td>
+                <td class="font-semibold">{{ r.action.replace('_', ' ')|capitalize }}</td>
+                <td>{{ (r.target_type or '')|replace('_', ' ') }} {% if r.target_id %}#{{ r.target_id }}{% endif %}<div class="text-xs sr-muted">{{ r.target_label or '' }}</div></td>
+                <td>{{ r.reason or '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="p-4 text-sm sr-muted">Nothing logged yet.</p>{% endif %}
+</div>
+{% endblock %}

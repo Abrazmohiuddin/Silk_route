@@ -1,0 +1,30 @@
+{#- Batch 7 admin: shared bits. Every action form needs a reason and a confirmation. -#}
+{% macro action_form(action_url, label, confirm_text, title, style='error', next=None, extra=None, button_class='') -%}
+<form method="POST" action="{{ action_url }}" class="flex flex-wrap items-center gap-1.5"
+      data-confirm="{{ confirm_text }}" data-confirm-title="{{ title }}" data-confirm-action="{{ label }}"
+      {% if style == 'brand' %}data-confirm-style="brand"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% if extra %}{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+    <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="Reason (required)"
+           class="input input-bordered input-xs rounded-md w-52" aria-label="Reason">
+    <button type="submit" class="btn btn-xs rounded-md {{ button_class or ('btn-error' if style == 'error' else 'brand-button') }}">{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro status_chip(text, kind) -%}
+<span class="sr-status sr-status-{{ kind }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro user_state(u) -%}
+{% if u.suspended %}{{ status_chip('Suspended', 'bad') }}
+{% elif not u.is_active and u.deactivated_at %}{{ status_chip('Deactivated by student', 'done') }}
+{% elif not u.is_active %}{{ status_chip('Inactive', 'done') }}
+{% elif not u.is_verified %}{{ status_chip('Unverified', 'wait') }}
+{% else %}{{ status_chip('Active', 'ok') }}{% endif %}
+{% if u.is_demo %} <span class="tag">Demo</span>{% endif %}
+{%- endmacro %}
+
+{% macro listing_state(status) -%}
+{{ status_chip(status|title, {'AVAILABLE': 'ok', 'RESERVED': 'wait', 'REMOVED': 'bad'}.get(status, 'done')) }}
+{%- endmacro %}

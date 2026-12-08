@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} | Community | Silk Route{% endblock %}
+{% block page_heading %}Community{% endblock %}
+{% block head %}{% include "community/_styles.html" %}{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+{% set cat = category_by_code.get(post.category) %}
+{% set is_short = post.post_kind == 'SHORT' %}
+{% set share_url = url_for(('short_link' if is_short else 'community_post'), post_id=post.post_id, _external=True) %}
+<div class="max-w-3xl mx-auto">
+    <a href="{{ url_for('shorts') if is_short else url_for('community_feed') }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">{{ icon('chevron-left', 'w-4 h-4') }} {{ 'Clips' if is_short else 'Community' }}</a>
+
+    <article class="cm-card p-4 sm:p-6">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <a href="{{ url_for('user_profile', username=post.author_username) }}" class="avatar-chip avatar-round w-10 h-10 text-xs shrink-0" aria-label="{{ post.author_name }}'s profile">
+                {% if post.author_avatar_url %}<img src="{{ post.author_avatar_url }}" alt="">{% else %}{{ post.author_name|initials }}{% endif %}
+            </a>
+            <div class="min-w-0 flex-1 leading-tight">
+                <a href="{{ url_for('user_profile', username=post.author_username) }}" class="text-sm font-semibold hover:underline">{{ post.author_name }}</a>
+                <div class="text-xs sr-muted">
+                    @{{ post.author_username }} · <time title="{{ post.created_at.strftime('%d %b %Y, %I:%M %p') }}">{{ post.created_at.strftime('%d %b %Y, %I:%M %p') }}</time>
+                    {% if post.updated_at %}· edited {{ post.updated_at|relative_time }}{% endif %}
+                </div>
+            </div>
+            {% if not post.is_mine %}
+                <form method="POST" action="{{ url_for('follow_user', username=post.author_username) }}" class="js-follow" data-user="{{ post.author_username }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ request.full_path }}">
+                    <input type="hidden" name="follow_action" value="{{ 'unfollow' if i_follow_author else 'follow' }}">
+                    <button type="submit" class="btn btn-sm rounded-lg {{ 'btn-following' if i_follow_author else 'brand-button' }}">{{ 'Following' if i_follow_author else 'Follow' }}</button>
+                </form>
+            {% endif %}
+            <div class="dd">
+                <button type="button" class="icon-btn" data-dd aria-haspopup="menu" aria-expanded="false" aria-label="Post options">{{ icon('more') }}</button>
+                <div class="dd-menu menu p-1" role="menu" hidden>
+                    {% if post.is_mine %}
+                        <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('community_edit_post', post_id=post.post_id) }}">{{ icon('edit', 'w-4 h-4') }} Edit</a>
+                        <form method="POST" action="{{ url_for('community_delete_post', post_id=post.post_id) }}"
+                              data-confirm="This {{ 'Clip' if is_short else 'post' }} will be deleted for everyone, including its images or video. Comments on it will no longer be visible, and anyone you shared it with will see that it's unavailable."
+                              data-confirm-title="Delete this {{ 'Clip' if is_short else 'post' }}?" data-confirm-action="Delete">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200 text-error">{{ icon('trash', 'w-4 h-4') }} Delete</button>
+                        </form>
+                    {% else %}
+                        <form method="POST" action="{{ url_for('start_direct_conversation', username=post.author_username) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200">{{ icon('message', 'w-4 h-4') }} Message {{ post.author_name.split(' ')[0] }}</button>
+                        </form>
+                        <button type="button" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200"
+                                data-report-content="post" data-report-id="{{ post.post_id }}" data-report-label="{{ 'Clip' if is_short else 'post' }}">{{ icon('flag', 'w-4 h-4') }} Report</button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 mt-4">
+            {% if is_short %}<span class="tag tag-accent">Clip</span>{% elif cat %}<a href="{{ url_for('community_feed', category=cat.code) }}" class="cm-cat no-underline">{{ cat.label }}</a>{% endif %}
+        </div>
+        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight leading-snug mt-2 cm-body">{{ post.title }}</h1>
+        {% if post.body %}
+            <div class="text-[15px] leading-relaxed mt-2 whitespace-pre-line cm-body">{{ post.body }}</div>
+        {% endif %}
+
+        {% if post.video %}
+            <div class="player paused mt-4 {{ 'max-w-sm mx-auto' if is_short }}" data-player data-duration="{{ (post.video.duration_ms or 0) / 1000 }}">
+                <video src="{{ url_for('media_file', key=post.video.key) }}" preload="metadata" playsinline
+                       {% if post.video.poster %}poster="{{ url_for('media_poster', key=post.video.key) }}"{% endif %}
+                       aria-label="Video for {{ post.title }}"></video>
+            </div>
+        {% endif %}
+
+        {% if images %}
+            <div class="grid {{ 'grid-cols-1' if images|length == 1 else 'grid-cols-2' }} gap-2 mt-4">
+                {% for img in images %}
+                    <a href="{{ img.image_url }}" target="_blank" rel="noopener" class="block bg-base-200 rounded-xl overflow-hidden">
+                        <img src="{{ img.image_url }}" alt="Image {{ loop.index }} for this post" loading="lazy"
+                             class="w-full {{ 'max-h-[480px] object-contain' if images|length == 1 else 'aspect-[4/3] object-cover' }}">
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="flex flex-wrap items-center gap-0.5 mt-4 pt-3 border-t border-base-300 -mx-1">
+            <form method="POST" action="{{ url_for('community_like_post', post_id=post.post_id) }}" class="js-toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="like_action" value="{{ 'unlike' if post.liked else 'like' }}" data-toggle-field data-on="like" data-off="unlike">
+                <button type="submit" class="icon-btn like-btn" aria-pressed="{{ 'true' if post.liked else 'false' }}" aria-label="Like">
+                    {{ icon('heart') }}<span data-count>{{ post.like_count }}</span><span class="sr-only">likes</span>
+                </button>
+            </form>
+            <a href="#comments" class="icon-btn">{{ icon('comment') }} {{ post.comment_count }}<span class="sr-only"> comments</span></a>
+            <form method="POST" action="{{ url_for('community_save_post', post_id=post.post_id) }}" class="js-toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="save_action" value="{{ 'unsave' if post.saved else 'save' }}" data-toggle-field data-on="save" data-off="unsave">
+                <button type="submit" class="icon-btn" aria-pressed="{{ 'true' if post.saved else 'false' }}">
+                    {{ icon('bookmark') }}<span data-label data-on-text="Saved" data-off-text="Save">{{ 'Saved' if post.saved else 'Save' }}</span>
+                </button>
+            </form>
+            <button type="button" class="icon-btn ml-auto" data-share-post="{{ post.post_id }}" data-share-url="{{ share_url }}" data-share-title="{{ post.title }}">
+                {{ icon('share') }} Share{% if post.share_count %} <span class="sr-muted font-medium">{{ post.share_count }}</span>{% endif %}
+            </button>
+        </div>
+    </article>
+
+    <section id="comments" class="cm-card p-4 sm:p-6 mt-3 scroll-mt-20">
+        <h2 class="sr-section-title mb-3">Comments <span class="sr-muted font-semibold">{{ post.comment_count }}</span></h2>
+        {% include "community/_comments.html" %}
+    </section>
+</div>
+{% include "community/_scripts.html" %}
+{% endblock %}

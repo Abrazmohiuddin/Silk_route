@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}People | Silk Route{% endblock %}
+{% block page_heading %}People{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+<div class="max-w-4xl mx-auto">
+    <div>
+        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">People</h1>
+        <p class="text-sm sr-muted mt-0.5">Verified students at {{ university.short_name if university else 'your university' }}. Follow people to see their posts and Clips in your Following tabs.</p>
+    </div>
+
+    <form method="GET" action="{{ url_for('people') }}" class="mt-4" role="search">
+        <label class="input input-bordered w-full rounded-xl flex items-center gap-2 bg-base-100">
+            {{ icon('search', 'w-4 h-4 opacity-50') }}
+            <input type="search" name="q" value="{{ q }}" maxlength="60" placeholder="Search by name or @username" class="grow" aria-label="Search people" autofocus>
+        </label>
+    </form>
+
+    {% if q %}
+        <div class="flex items-center justify-between mt-4">
+            <p class="text-sm sr-muted">{{ results|length }} {{ 'person' if results|length == 1 else 'people' }} matching “{{ q }}”</p>
+            <a href="{{ url_for('people') }}" class="sr-link text-sm">Clear</a>
+        </div>
+        <section class="person-grid mt-3">
+            {% for r in results %}
+                {% set compact = false %}{% include "_person_card.html" %}
+            {% else %}
+                <div class="sr-card sr-empty col-span-full"><strong>No students found</strong>Try part of a first name, last name or username.</div>
+            {% endfor %}
+        </section>
+    {% else %}
+        <section class="mt-6" aria-labelledby="suggestedTitle">
+            <h2 id="suggestedTitle" class="sr-section-title">Suggested for you</h2>
+            <p class="text-xs sr-muted mt-0.5">People followed by people you follow, and people you've messaged or traded with.</p>
+            <div class="person-grid mt-3">
+                {% for r in suggested %}
+                    {% set compact = false %}{% include "_person_card.html" %}
+                {% else %}
+                    <div class="sr-card sr-empty col-span-full">No suggestions yet. They appear once you follow or message a few people.</div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="mt-8" aria-labelledby="activeTitle">
+            <h2 id="activeTitle" class="sr-section-title">Recently active</h2>
+            <p class="text-xs sr-muted mt-0.5">Posted, commented or listed something in the last 14 days.</p>
+            <div class="person-grid mt-3">
+                {% for r in active %}
+                    {% set compact = false %}{% include "_person_card.html" %}
+                {% else %}
+                    <div class="sr-card sr-empty col-span-full">No one has been active in the last 14 days.</div>
+                {% endfor %}
+            </div>
+        </section>
+
+        {% if following %}
+            <section class="mt-8" aria-labelledby="followingTitle">
+                <div class="flex items-center justify-between">
+                    <h2 id="followingTitle" class="sr-section-title">You follow</h2>
+                    <a href="{{ url_for('following_list', username=g.user.user_name) }}" class="sr-link text-sm">See all</a>
+                </div>
+                <div class="space-y-2 mt-3">
+                    {% for r in following %}
+                        {% set compact = true %}{% include "_person_card.html" %}
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Upload a Clip | Silk Route{% endblock %}
+{% block page_heading %}Clips{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+<div class="max-w-xl mx-auto">
+    <a href="{{ url_for('shorts') }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">{{ icon('chevron-left', 'w-4 h-4') }} Clips</a>
+
+    <form method="POST" enctype="multipart/form-data" class="sr-card p-4 sm:p-6 space-y-5" id="shortForm" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+            <h1 class="font-display text-xl font-extrabold tracking-tight">Upload a Clip</h1>
+            <p class="text-sm sr-muted mt-0.5">A vertical video up to 60 seconds, visible to signed-in students from your university.</p>
+        </div>
+
+        {% if errors.form %}<div role="alert" class="alert alert-error rounded-xl py-3 text-sm">{{ errors.form }}</div>{% endif %}
+
+        {% if not av_available %}
+            <div role="alert" class="border border-base-300 rounded-xl px-4 py-3 text-sm">
+                <strong>Video uploads are switched off on this server.</strong>
+                <span class="sr-muted">FFmpeg isn't installed, so videos can't be checked safely. Ask the site admin to install it.</span>
+            </div>
+        {% endif %}
+
+        <div>
+            <label for="video" class="text-sm font-semibold">Video</label>
+            <div class="mt-1.5 flex gap-4 items-start">
+                <div id="preview" class="hidden w-28 aspect-[9/16] rounded-xl overflow-hidden bg-black shrink-0">
+                    <video muted playsinline class="w-full h-full object-cover"></video>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <input id="video" type="file" name="video" accept="video/mp4,video/webm,video/quicktime" required {{ 'disabled' if not av_available }}
+                           class="file-input file-input-bordered file-input-sm w-full rounded-lg {{ 'file-input-error' if errors.video }}">
+                    <p class="text-[11px] sr-muted mt-1.5">MP4 or WebM, up to 60 seconds and 50 MB. iPhone videos in HEVC need Camera › Formats › "Most Compatible".</p>
+                    <p id="videoHint" class="text-xs mt-1" role="status"></p>
+                    {% if errors.video %}<p class="text-error text-xs mt-1.5">{{ errors.video }}</p>{% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <label for="title" class="text-sm font-semibold">Caption</label>
+            <input id="title" name="title" type="text" value="{{ form.title }}" required maxlength="150"
+                   class="input input-bordered w-full mt-1.5 rounded-lg {{ 'input-error' if errors.title }}" placeholder="What's happening?">
+            {% if errors.title %}<p class="text-error text-xs mt-1.5">{{ errors.title }}</p>{% endif %}
+        </div>
+
+        <div>
+            <label for="category" class="text-sm font-semibold">Category</label>
+            <select id="category" name="category" class="select select-bordered w-full mt-1.5 rounded-lg">
+                {% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if form.category == c.code }}>{{ c.label }}</option>{% endfor %}
+            </select>
+            {% if errors.category %}<p class="text-error text-xs mt-1.5">{{ errors.category }}</p>{% endif %}
+        </div>
+
+        <div class="flex items-center justify-end gap-2">
+            <a href="{{ url_for('shorts') }}" class="btn btn-ghost btn-sm rounded-lg">Cancel</a>
+            <button type="submit" class="btn brand-button btn-sm rounded-lg" {{ 'disabled' if not av_available }}>Post Clip</button>
+        </div>
+    </form>
+</div>
+<script>
+(function () {
+    const input = document.getElementById("video"), box = document.getElementById("preview"), hint = document.getElementById("videoHint");
+    const form = document.getElementById("shortForm");
+    let objectUrl = null;
+    // Quick local check only; the server checks the real file with FFmpeg.
+    input && input.addEventListener("change", function () {
+        hint.textContent = ""; hint.className = "text-xs mt-1";
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        const f = input.files[0];
+        if (!f) { box.classList.add("hidden"); return; }
+        if (f.size > 50 * 1024 * 1024) { hint.textContent = "This file is over 50 MB."; hint.classList.add("text-error"); }
+        objectUrl = URL.createObjectURL(f);
+        const v = box.querySelector("video"); v.src = objectUrl; box.classList.remove("hidden");
+        v.onloadedmetadata = function () {
+            if (v.duration > 60.5) { hint.textContent = "This video is " + Math.round(v.duration) + " seconds. Clips can be up to 60."; hint.classList.add("text-error"); }
+            else if (v.videoWidth > v.videoHeight) { hint.textContent = "Tip: Clips look best filmed vertically."; }
+        };
+    });
+    form.addEventListener("submit", function () {
+        const b = form.querySelector('button[type="submit"]');
+        setTimeout(function () { b.disabled = true; b.textContent = "Uploading…"; }, 0);
+    });
+})();
+</script>
+{% endblock %}

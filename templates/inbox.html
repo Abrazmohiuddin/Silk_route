@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Messages | Silk Route{% endblock %}
+{% block page_heading %}Messages{% endblock %}
+{% block head %}{% include "_messages_styles.html" %}{% endblock %}
+
+{% block content %}
+<div class="msg-shell">
+    <aside class="msg-list" aria-label="Conversations">
+        {% set active_id = none %}
+        {% include "_conversation_list.html" %}
+    </aside>
+    <section class="msg-pane items-center justify-center text-center px-6">
+        <div class="m-auto max-w-xs">
+            <div class="font-semibold text-sm">Select a conversation</div>
+            <p class="text-sm text-base-content/60 mt-1">Your chats with buyers, sellers and other students appear on the left.</p>
+        </div>
+    </section>
+</div>
+{% endblock %}

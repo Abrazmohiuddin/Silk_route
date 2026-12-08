@@ -1,0 +1,58 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import action_form, status_chip %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Reports</h1>
+<nav class="seg-tabs mt-3 flex-wrap" aria-label="Report type">
+    {% for k, l in [('all', 'All'), ('user', 'Users'), ('listing', 'Listings'), ('post', 'Posts and Clips'), ('comment', 'Comments')] %}
+        <a href="{{ url_for('admin.reports', type=k, status=status) }}" class="seg-tab {{ 'active' if rtype == k }}">{{ l }}
+            {% set c = (open_counts.values()|sum) if k == 'all' else open_counts.get(k, 0) %}{% if c %}<span class="tag tag-accent">{{ c }}</span>{% endif %}</a>
+    {% endfor %}
+</nav>
+<div class="flex flex-wrap gap-1.5 mt-3 mb-3 text-sm">
+    {% for s, l in [('OPEN', 'Open'), ('REVIEWED', 'Reviewed'), ('ACTIONED', 'Action taken'), ('DISMISSED', 'Dismissed'), ('ALL', 'Everything')] %}
+        <a href="{{ url_for('admin.reports', type=rtype, status=s) }}" class="btn btn-xs rounded-md {{ 'brand-button' if status == s else 'btn-ghost border border-base-300' }}">{{ l }}</a>
+    {% endfor %}
+</div>
+{% set act_label = {'user': 'Suspend account', 'listing': 'Remove listing', 'post': 'Hide post', 'comment': 'Hide comment'} %}
+<div class="space-y-3">
+{% for r in rows %}
+    <article class="adm-card p-4">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="tag">{{ {'user': 'User', 'listing': 'Listing', 'post': 'Post or Clip', 'comment': 'Comment'}[r.rtype] }}</span>
+            <b>{{ r.reason|replace('_', ' ')|capitalize }}</b>
+            {{ status_chip(r.status|capitalize, {'OPEN': 'wait', 'ACTIONED': 'bad', 'DISMISSED': 'done', 'REVIEWED': 'ok'}[r.status]) }}
+            <span class="sr-muted text-xs ml-auto">{{ r.created_at.strftime('%d %b %Y, %H:%M') }} · by @{{ r.reporter_username }}</span>
+        </div>
+        <div class="mt-2 text-sm">
+            <span class="sr-muted">{{ 'Comment on:' if r.rtype == 'comment' else 'About:' }}</span> <b>{{ r.target_label }}</b>
+            by <a class="link link-hover" href="{{ url_for('admin.user_detail', user_id=r.target_user_id) }}">@{{ r.target_username }}</a>
+            {% if r.target_gone %}<span class="tag">already hidden, removed or inactive</span>{% endif %}
+        </div>
+        {% if r.preview %}<blockquote class="mt-2 text-sm border-l-2 border-base-300 pl-3 sr-muted">{{ r.preview }}</blockquote>{% endif %}
+        {% if r.details %}<p class="mt-2 text-sm"><span class="sr-muted">Reporter's note:</span> {{ r.details }}</p>{% endif %}
+        {% if r.status == 'OPEN' %}
+            <form method="POST" action="{{ url_for('admin.report_decide', rtype=r.rtype, report_id=r.report_id) }}"
+                  class="flex flex-wrap items-center gap-1.5 mt-3" data-confirm="Close this report?" data-confirm-title="Are you sure?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <input type="hidden" name="decision" value="reviewed">
+                <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="Decision note (required)"
+                       class="input input-bordered input-xs rounded-md w-64" aria-label="Decision note">
+                <button type="submit" class="btn btn-xs rounded-md btn-ghost border border-base-300" data-decision="reviewed" data-confirm-style="brand"
+                        data-confirm="The report is closed without changing anything." data-confirm-title="Mark as reviewed?">Mark reviewed</button>
+                <button type="submit" class="btn btn-xs rounded-md btn-ghost border border-base-300" data-decision="dismiss" data-confirm-style="brand"
+                        data-confirm="The report is closed as not a problem." data-confirm-title="Dismiss this report?">Dismiss</button>
+                <button type="submit" class="btn btn-xs rounded-md btn-error" data-decision="act"
+                        data-confirm="The report is closed as &quot;action taken&quot; and the {{ 'account is suspended.' if r.rtype == 'user' else 'content is taken off Silk Route.' }}"
+                        data-confirm-title="{{ act_label[r.rtype] }}?">{{ act_label[r.rtype] }}</button>
+            </form>
+        {% elif r.decision_note %}
+            <p class="mt-2 text-xs sr-muted">Decision{% if r.reviewed_at %} on {{ r.reviewed_at.strftime('%d %b %Y') }}{% endif %}: {{ r.decision_note }}</p>
+        {% endif %}
+    </article>
+{% else %}
+    <div class="adm-card p-6 text-sm sr-muted text-center">No reports here.</div>
+{% endfor %}
+</div>
+{% endblock %}

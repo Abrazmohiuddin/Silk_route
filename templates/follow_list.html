@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Followers' if direction == 'followers' else 'Following' }} · @{{ profile.user_name }} | Silk Route{% endblock %}
+{% block page_heading %}People{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+{% set endpoint = 'follow_list' if direction == 'followers' else 'following_list' %}
+<div class="max-w-2xl mx-auto">
+    <a href="{{ url_for('user_profile', username=profile.user_name) }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">{{ icon('chevron-left', 'w-4 h-4') }} {{ profile.full_name }}</a>
+
+    <div class="flex items-center justify-between gap-3">
+        <h1 class="font-display text-xl font-extrabold tracking-tight">@{{ profile.user_name }}</h1>
+    </div>
+    <nav class="seg-tabs mt-3" aria-label="Followers and following">
+        <a href="{{ url_for('follow_list', username=profile.user_name) }}" class="seg-tab {{ 'active' if direction == 'followers' }}">Followers <span class="sr-muted font-medium">{{ counts.followers }}</span></a>
+        <a href="{{ url_for('following_list', username=profile.user_name) }}" class="seg-tab {{ 'active' if direction == 'following' }}">Following <span class="sr-muted font-medium">{{ counts.following }}</span></a>
+    </nav>
+
+    <div class="space-y-2 mt-4">
+        {% for r in people %}
+            {% if r.user_id == g.user.user_id %}
+                <div class="person sr-card">
+                    <a href="{{ url_for('user_profile', username=r.user_name) }}" class="avatar-chip avatar-round w-10 h-10 text-xs shrink-0" aria-label="Your profile">{% if r.avatar_url %}<img src="{{ r.avatar_url }}" alt="">{% else %}{{ r.full_name|initials }}{% endif %}</a>
+                    <div class="min-w-0 flex-1">
+                        <a href="{{ url_for('user_profile', username=r.user_name) }}" class="person-name hover:underline">{{ r.full_name }}</a> <span class="tag">You</span>
+                        <div class="person-sub truncate">@{{ r.user_name }}{% if r.university_short %} · {{ r.university_short }}{% endif %}</div>
+                    </div>
+                </div>
+            {% else %}
+                {% set compact = true %}{% include "_person_card.html" %}
+            {% endif %}
+        {% else %}
+            <div class="sr-card sr-empty">
+                {% if direction == 'followers' %}<strong>No followers yet</strong>{% else %}<strong>Not following anyone yet</strong>{% endif %}
+                {% if profile.user_id == g.user.user_id %}<a href="{{ url_for('people') }}" class="sr-link">Find people at your university</a>{% endif %}
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if page > 1 or has_more %}
+        <nav class="flex items-center justify-between mt-4 text-sm" aria-label="Pages">
+            {% if page > 1 %}<a href="{{ url_for(endpoint, username=profile.user_name, page=page - 1) }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Previous</a>{% else %}<span></span>{% endif %}
+            <span class="sr-muted">Page {{ page }}</span>
+            {% if has_more %}<a href="{{ url_for(endpoint, username=profile.user_name, page=page + 1) }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Next</a>{% else %}<span></span>{% endif %}
+        </nav>
+    {% endif %}
+</div>
+{% endblock %}

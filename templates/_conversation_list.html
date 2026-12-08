@@ -1,0 +1,75 @@
+{# Conversation list. Needs: conversations, optional active_id #}
+{% from "_icons.html" import icon %}
+<div class="px-4 py-3 border-b border-base-300 flex items-center justify-between">
+    <h1 class="font-display font-extrabold text-lg tracking-tight">Messages</h1>
+    {% if g.unread_count > 0 %}<span class="text-[11px] font-semibold sr-muted">{{ g.unread_count }} unread</span>{% endif %}
+</div>
+<div class="msg-search">
+    <label class="input input-bordered input-sm w-full rounded-lg flex items-center gap-2">
+        <svg class="w-3.5 h-3.5 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" id="msgPeopleSearch" class="grow" placeholder="New message: search students" maxlength="60" autocomplete="off" aria-label="Search students to message">
+    </label>
+    <ul id="msgPeopleResults" class="msg-search-results" hidden aria-label="Students"></ul>
+</div>
+<script>
+(function () {
+    const input = document.getElementById("msgPeopleSearch"), list = document.getElementById("msgPeopleResults");
+    if (!input) return;
+    let timer = null;
+    function esc(t) { const d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
+    function run() {
+        const q = input.value.trim();
+        if (!q) { list.hidden = true; list.innerHTML = ""; return; }
+        fetch("{{ url_for('people_search_json') }}?q=" + encodeURIComponent(q), { headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                const token = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+                list.innerHTML = d.people.length ? "" : '<li class="sr-empty">No students found.</li>';
+                d.people.forEach(function (p) {
+                    const li = document.createElement("li");
+                    li.innerHTML = '<form method="POST" action="' + esc(p.message_url) + '" class="person">' +
+                        '<input type="hidden" name="csrf_token" value="' + esc(token) + '">' +
+                        '<span class="avatar-chip avatar-round w-8 h-8 text-[11px]">' + (p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : esc((p.name || "?").split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join("").toUpperCase())) + '</span>' +
+                        '<span class="min-w-0 flex-1"><span class="person-name block truncate">' + esc(p.name) + '</span><span class="person-sub block truncate">@' + esc(p.username) + (p.university ? " · " + esc(p.university) : "") + '</span></span>' +
+                        '<button type="submit" class="btn btn-xs brand-button rounded-md">Message</button></form>';
+                    list.appendChild(li);
+                });
+                list.hidden = false;
+            }).catch(function () {});
+    }
+    input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(run, 220); });
+    document.addEventListener("click", function (e) { if (!e.target.closest(".msg-search")) list.hidden = true; });
+    input.addEventListener("keydown", function (e) { if (e.key === "Escape") { input.value = ""; list.hidden = true; } });
+})();
+</script>
+{% for c in conversations %}
+    {% set unread = c.unread_count > 0 %}
+    <a href="{{ url_for('chat', conversation_id=c.conversation_id) }}"
+       class="msg-item {{ 'active' if active_id == c.conversation_id else '' }}"
+       {% if active_id == c.conversation_id %}aria-current="page"{% endif %}>
+        <span class="avatar-chip avatar-round w-9 h-9 text-xs shrink-0 {{ 'opacity-50' if not c.other_is_active else '' }}">
+            {% if c.other_avatar_url and c.other_is_active %}<img src="{{ c.other_avatar_url }}" alt="">{% else %}{{ c.other_name|initials }}{% endif %}
+        </span>
+        <span class="min-w-0 flex-1">
+            <span class="flex items-center gap-2">
+                <span class="truncate text-sm {{ 'font-bold' if unread else 'font-semibold' }}">{{ c.other_name }}</span>
+                <span class="ml-auto text-[11px] text-base-content/50 shrink-0">{{ (c.last_message_at or c.created_at)|compact_time }}</span>
+            </span>
+            <span class="block text-[11px] text-base-content/55 truncate">
+                @{{ c.other_username }}{% if c.listing_id %} · {{ icon('tag', 'w-3 h-3 inline -mt-0.5') }} {{ c.listing_title }}{% else %} · Direct message{% endif %}{% if not c.other_is_active %} · deactivated{% endif %}
+            </span>
+            <span class="flex items-center gap-2 mt-0.5">
+                <span class="truncate text-[13px] {{ 'text-base-content font-medium' if unread else 'text-base-content/65' }}">
+                    {% if c.last_message %}{% if c.last_sender_id == g.user.user_id %}You: {% endif %}{{ c.last_message[:120] }}{% else %}No messages yet{% endif %}
+                </span>
+                {% if unread %}<span class="msg-unread-dot ml-auto" aria-label="{{ c.unread_count }} unread"></span>{% endif %}
+            </span>
+        </span>
+    </a>
+{% else %}
+    <div class="px-5 py-10 text-center">
+        <div class="font-semibold text-sm">No conversations yet</div>
+        <p class="text-sm text-base-content/60 mt-1">Search for a student above, message a seller from a listing, or message someone from their profile.</p>
+        <a href="{{ url_for('index') }}" class="btn brand-button btn-sm rounded-lg mt-3">Browse listings</a>
+    </div>
+{% endfor %}

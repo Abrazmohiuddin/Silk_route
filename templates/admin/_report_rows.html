@@ -1,0 +1,6 @@
+{#- Read-only list of reports (needs reports_about). -#}
+<div class="adm-card adm-table-wrap">{% if reports_about %}<table class="adm-table">
+    <thead><tr><th>Type</th><th>About</th><th>Reason</th><th>Reporter</th><th>Status</th><th>Date</th></tr></thead>
+    {% for r in reports_about %}<tr><td>{{ r.rtype|capitalize }}</td><td>{{ r.target_label }}</td><td>{{ r.reason|replace('_', ' ')|capitalize }}</td>
+        <td>@{{ r.reporter_username }}</td><td>{{ r.status|capitalize }}</td><td class="sr-muted whitespace-nowrap">{{ r.created_at.strftime('%d %b %Y') }}</td></tr>{% endfor %}
+</table>{% else %}<p class="p-4 text-sm sr-muted">None.</p>{% endif %}</div>

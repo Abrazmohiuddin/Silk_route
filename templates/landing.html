@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Silk Route | Campus marketplace and student community{% endblock %}
+{% block page_heading %}Welcome{% endblock %}
+{% block head %}
+<style>
+    .landing { max-width: 880px; margin: 0 auto; }
+    .landing-intro { display: flex; align-items: center; gap: 18px; }
+    .landing-intro img { width: 72px; height: 72px; flex-shrink: 0; }
+    .landing-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+    .landing-card { border: 1px solid var(--color-base-300); background: var(--color-base-100); border-radius: 16px; padding: 18px; }
+    .landing-card h2 { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .landing-card h2::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: #A3D900; flex-shrink: 0; }
+    .landing-card p { font-size: 13.5px; margin-top: 6px; color: color-mix(in srgb, var(--color-base-content) 72%, transparent); line-height: 1.55; }
+    .landing-uni { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--color-base-300); }
+    .landing-uni:first-child { border-top: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="landing space-y-6 mt-2">
+    <section class="landing-intro">
+        <img src="{{ url_for('static', filename='images/silk-route-logo-256.png') }}" alt="" width="72" height="72">
+        <div>
+            <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">Silk Route</h1>
+            <p class="text-base text-base-content/75 mt-1">The marketplace and community for students of your university. Buy, sell and rent things on campus, ask questions, share Clips and message classmates.</p>
+        </div>
+    </section>
+
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('login') }}" class="btn brand-button rounded-xl">Log in</a>
+        <a href="{{ url_for('register') }}" class="btn btn-ghost rounded-xl border border-base-300">Create a student account</a>
+    </div>
+
+    <section class="landing-grid" aria-label="What you can do">
+        <div class="landing-card">
+            <h2>Campus marketplace</h2>
+            <p>List books, electronics and lab gear for sale or rent. Make offers, agree on a meetup, and confirm the handover together. Silk Route doesn't take payments: you settle between yourselves.</p>
+        </div>
+        <div class="landing-card">
+            <h2>Community and Clips</h2>
+            <p>Questions, announcements, events, lost and found, and short vertical videos, all from students at your own university.</p>
+        </div>
+        <div class="landing-card">
+            <h2>Messages and reviews</h2>
+            <p>Chat about a listing or directly, with photos, files and voice notes. After a completed transaction, both sides can leave a review.</p>
+        </div>
+    </section>
+
+    <section class="landing-card" aria-labelledby="whoTitle">
+        <h2 id="whoTitle">Who can join</h2>
+        <p>Every account is verified with a university email address. You only see listings, posts and people from your own university.</p>
+        <div class="mt-3">
+            {% for u in universities %}
+                <div class="landing-uni">
+                    <div class="min-w-0">
+                        <div class="font-semibold text-sm">{{ u.name }}</div>
+                        <div class="text-xs text-base-content/60">Sign up with an email ending in {% for d in u.email_domains %}@{{ d }}{{ ' or ' if not loop.last }}{% endfor %}</div>
+                    </div>
+                    <a href="{{ url_for('register', university=u.code) }}" class="btn btn-sm brand-button rounded-lg shrink-0">Join</a>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <p class="text-xs text-base-content/55">More universities will be added later. Signed-in students can report listings, posts and accounts; reports are reviewed by the campus moderators.</p>
+</div>
+{% endblock %}

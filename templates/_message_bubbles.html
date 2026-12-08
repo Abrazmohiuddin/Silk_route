@@ -1,0 +1,111 @@
+{# Message bubbles. Needs: messages (from messaging.message_rows_sql). Text is escaped by Jinja.
+   Used for the first render and by /chat/<id>/updates (new and changed messages). #}
+{% from "_icons.html" import icon %}
+{% for msg in messages %}
+    {% set mine = (msg.sender_id == g.user.user_id) %}
+    {% set deleted = msg.deleted_at is not none %}
+    {% set atts = msg.attachments or [] %}
+    {% set voice = (msg.kind == 'VOICE') %}
+    {% set show_text = not deleted and msg.content and not (msg.auto_text and (atts or voice)) %}
+    <div class="bubble-row {{ 'mine' if mine }} {{ 'is-deleted' if deleted }}" id="m{{ msg.message_id }}"
+         data-message-id="{{ msg.message_id }}" data-day="{{ msg.sent_at.strftime('%Y-%m-%d') }}" data-day-label="{{ msg.sent_at.strftime('%d %b %Y') }}"
+         data-sent="{{ msg.sent_at.isoformat() }}" data-kind="{{ msg.kind }}" data-mine="{{ '1' if mine else '0' }}"
+         data-sender="{{ msg.sender_username }}">
+        <div class="bubble-wrap">
+            {% if deleted %}
+                <div class="bubble bubble-deleted">{{ 'You deleted this message' if mine else 'This message was deleted' }}</div>
+            {% else %}
+                <div class="bubble {{ 'bubble-media' if (atts and not show_text and not voice) }}">
+                    {% if msg.reply_id %}
+                        <a href="#m{{ msg.reply_id }}" class="bubble-quote" data-jump="{{ msg.reply_id }}">
+                            <span class="font-semibold">{{ 'You' if msg.reply_sender_id == g.user.user_id else '@' ~ msg.reply_sender_username }}</span>
+                            <span class="block truncate">{% if msg.reply_deleted %}<em>Deleted message</em>{% else %}{{ (msg.reply_content or '')[:140] }}{% endif %}</span>
+                        </a>
+                    {% endif %}
+
+                    {% if msg.shared_post_id %}
+                        {% if msg.share_post_id %}
+                            <a href="{{ url_for('short_link', post_id=msg.share_post_id) if msg.share_kind == 'SHORT' else url_for('community_post', post_id=msg.share_post_id) }}" class="share-card">
+                                {% if msg.share_thumb_url %}
+                                    <span class="share-thumb {{ 'is-short' if msg.share_kind == 'SHORT' }}"><img src="{{ msg.share_thumb_url }}" alt="" loading="lazy">{% if msg.share_has_video %}<span class="share-play">{{ icon('play') }}</span>{% endif %}</span>
+                                {% endif %}
+                                <span class="share-body">
+                                    <span class="share-kicker">{{ 'Clip' if msg.share_kind == 'SHORT' else 'Post' }} by @{{ msg.share_author_username }}</span>
+                                    <span class="share-title">{{ msg.share_title }}</span>
+                                    {% if msg.share_body %}<span class="share-excerpt">{{ msg.share_body }}</span>{% endif %}
+                                </span>
+                            </a>
+                        {% else %}
+                            <div class="share-card share-gone">This post isn't available. It may have been deleted, or you can't see it.</div>
+                        {% endif %}
+                    {% endif %}
+
+                    {% if voice %}
+                        {% for a in atts if a.kind == 'AUDIO' %}
+                            <div class="voice" data-voice data-src="{{ url_for('media_file', key=a.key) }}" data-duration="{{ (a.duration_ms or 0) / 1000 }}">
+                                <button type="button" aria-label="Play voice message">{{ icon('play') }}</button>
+                                <div class="voice-track"><div class="voice-fill"></div></div>
+                                <span class="voice-time">{{ (a.duration_ms or 0) // 60000 }}:{{ '%02d'|format(((a.duration_ms or 0) // 1000) % 60) }}</span>
+                            </div>
+                        {% else %}
+                            <em class="opacity-70">Voice message unavailable</em>
+                        {% endfor %}
+                    {% elif atts %}
+                        {% set visuals = atts|selectattr('kind', 'in', ['IMAGE', 'VIDEO'])|list %}
+                        {% if visuals %}
+                            <div class="att-grid {{ 'att-single' if visuals|length == 1 }}">
+                                {% for a in visuals %}
+                                    {% if a.kind == 'IMAGE' %}
+                                        <a href="{{ url_for('media_file', key=a.key) }}" target="_blank" rel="noopener" class="att-img">
+                                            <img src="{{ url_for('media_file', key=a.key) }}" alt="{{ a.name or 'Photo' }}" loading="lazy">
+                                        </a>
+                                    {% else %}
+                                        <div class="player paused att-video" data-player data-duration="{{ (a.duration_ms or 0) / 1000 }}">
+                                            <video src="{{ url_for('media_file', key=a.key) }}" preload="none" playsinline
+                                                   {% if a.poster %}poster="{{ url_for('media_poster', key=a.key) }}"{% endif %} aria-label="Video"></video>
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        {% for a in atts if a.kind == 'DOCUMENT' %}
+                            <a href="{{ url_for('media_file', key=a.key) }}" class="att-file" download>
+                                <span class="att-file-icon">{{ icon('file') }}</span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate font-semibold">{{ a.name or 'Document' }}</span>
+                                    <span class="block text-[11px] opacity-70">{{ (a.name or '').rsplit('.', 1)[-1]|upper if '.' in (a.name or '') else 'File' }} · {% if a.size >= 1048576 %}{{ '%.1f'|format(a.size / 1048576) }} MB{% else %}{{ (a.size / 1024)|round(0, 'ceil')|int }} KB{% endif %}</span>
+                                </span>
+                                <span class="att-file-dl" aria-label="Download">{{ icon('download') }}</span>
+                            </a>
+                        {% endfor %}
+                    {% endif %}
+
+                    {% if show_text %}<div class="bubble-text">{{ msg.content }}</div>{% endif %}
+                </div>
+            {% endif %}
+
+            {% if msg.reactions and not deleted %}
+                <div class="reactions">
+                    {% for r in msg.reactions %}
+                        <button type="button" class="reaction {{ 'mine' if r.mine }}" data-react="{{ r.emoji }}" aria-pressed="{{ 'true' if r.mine else 'false' }}"
+                                aria-label="{{ r.emoji }} {{ r.n }}{{ ', including you' if r.mine }}">{{ r.emoji }}{% if r.n > 1 %} <span>{{ r.n }}</span>{% endif %}</button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="bubble-time">
+                <time datetime="{{ msg.sent_at.isoformat() }}" title="{{ msg.sent_at.strftime('%d %b %Y, %I:%M %p') }}">{{ msg.sent_at.strftime('%I:%M %p').lstrip('0') }}</time>
+                {%- if msg.edited_at and not deleted %} · edited{% endif %}
+                {%- if mine and not deleted %} · <span class="msg-state" title="{% if msg.read_at or msg.is_read %}They opened this chat after it arrived{% elif msg.delivered_at %}It reached their Silk Route (updates every few seconds, not instantly){% else %}Saved on Silk Route; they haven't loaded it yet{% endif %}">{% if msg.read_at or msg.is_read %}Seen{% elif msg.delivered_at %}Delivered{% else %}Sent{% endif %}</span>{% endif %}
+            </div>
+        </div>
+
+        {% if not deleted %}
+            <div class="bubble-actions" role="group" aria-label="Message actions">
+                <button type="button" class="icon-btn" data-act="react" aria-label="React">{{ icon('smile') }}</button>
+                <button type="button" class="icon-btn" data-act="reply" aria-label="Reply">{{ icon('reply') }}</button>
+                <button type="button" class="icon-btn" data-act="more" aria-label="More">{{ icon('more') }}</button>
+            </div>
+        {% endif %}
+    </div>
+{% endfor %}

@@ -1,0 +1,519 @@
+{% extends "base.html" %}
+{% block title %}Chat with @{{ other_username }} | Silk Route{% endblock %}
+{% block page_heading %}Messages{% endblock %}
+{% block head %}{% include "_messages_styles.html" %}{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+{% set can_send = other_is_active and not blocked %}
+<div class="msg-shell has-chat">
+    <aside class="msg-list" aria-label="Conversations">
+        {% set active_id = convo.conversation_id %}
+        {% include "_conversation_list.html" %}
+    </aside>
+
+    <section class="msg-pane" aria-label="Conversation with {{ other_name }}" style="position:relative">
+        <!-- Header -->
+        <header class="px-3 sm:px-4 py-2.5 border-b border-base-300 flex items-center gap-2.5">
+            <a href="{{ url_for('inbox') }}" class="btn btn-ghost btn-sm btn-square min-[900px]:hidden" aria-label="Back to conversations">{{ icon('chevron-left', 'w-5 h-5') }}</a>
+            <span class="avatar-chip avatar-round w-9 h-9 text-xs shrink-0">
+                {% if convo.other_avatar_url and other_is_active and not blocked %}<img src="{{ convo.other_avatar_url }}" alt="">{% else %}{{ other_name|initials }}{% endif %}
+            </span>
+            <div class="min-w-0 flex-1 leading-tight">
+                {% if other_is_active and not blocked %}
+                    <a href="{{ url_for('user_profile', username=other_username) }}" class="font-semibold text-sm hover:underline truncate block">{{ other_name }}</a>
+                {% else %}
+                    <span class="font-semibold text-sm truncate block">{{ other_name }}</span>
+                {% endif %}
+                <div class="text-[11px] sr-muted truncate">
+                    @{{ other_username }}{% if convo.other_university %} · {{ convo.other_university }}{% endif %}{% if not convo.listing_id %} · Direct message{% endif %}
+                </div>
+                {% if convo.other_bio and other_is_active and not blocked %}
+                    <div class="text-[11px] sr-muted truncate hidden sm:block" title="{{ convo.other_bio }}">{{ convo.other_bio }}</div>
+                {% endif %}
+            </div>
+            <div class="dd">
+                <button type="button" class="icon-btn" data-dd aria-haspopup="menu" aria-expanded="false" aria-label="Conversation options">{{ icon('more') }}</button>
+                <div class="dd-menu menu p-1" role="menu" hidden>
+                    {% if other_is_active and not blocked %}
+                        <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('user_profile', username=other_username) }}">{{ icon('users', 'w-4 h-4') }} View profile</a>
+                    {% endif %}
+                    {% if convo.listing_id %}
+                        <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('listing_detail', listing_id=convo.listing_id) }}">{{ icon('tag', 'w-4 h-4') }} Open listing</a>
+                    {% endif %}
+                    <button type="button" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" data-open-dialog="reportUserDialog">{{ icon('flag', 'w-4 h-4') }} Report @{{ other_username }}</button>
+                    {% if not blocked %}
+                        <form method="POST" action="{{ url_for('chat_block', conversation_id=convo.conversation_id) }}"
+                              data-confirm="They won't be able to message you, see your profile, posts or listings, or make offers. You keep this conversation's history. They aren't told."
+                              data-confirm-title="Block @{{ other_username }}?" data-confirm-action="Block">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200 text-error">{{ icon('block', 'w-4 h-4') }} Block</button>
+                        </form>
+                    {% else %}
+                        <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('settings', _anchor='blocked') }}">{{ icon('block', 'w-4 h-4') }} Blocked accounts</a>
+                    {% endif %}
+                </div>
+            </div>
+        </header>
+        {% if convo.listing_id %}
+            <a href="{{ url_for('listing_detail', listing_id=convo.listing_id) }}" class="chat-listing-chip" aria-label="About the listing {{ convo.listing_title }}">
+                <span class="chat-listing-thumb">{% if convo.listing_image_url %}<img src="{{ convo.listing_image_url }}" alt="">{% else %}{{ icon('tag', 'w-4 h-4') }}{% endif %}</span>
+                <span class="min-w-0 flex-1">
+                    <span class="block text-[10.5px] uppercase tracking-wide font-semibold sr-muted">Listing</span>
+                    <span class="block text-[13px] font-semibold truncate">{{ convo.listing_title }}</span>
+                </span>
+                <span class="text-[13px] font-bold shrink-0">{% if convo.listing_price == 0 %}Free{% else %}₹{{ "%.0f"|format(convo.listing_price) }}{% endif %}</span>
+                {% if convo.listing_status and convo.listing_status != 'AVAILABLE' %}<span class="tag shrink-0">{{ convo.listing_status|title }}</span>{% endif %}
+            </a>
+        {% endif %}
+
+        <!-- Messages -->
+        <div id="messages-box" class="msg-scroll" aria-live="polite">
+            {% if messages %}
+                {% include "_message_bubbles.html" %}
+            {% else %}
+                <div id="messages-empty" class="h-full flex items-center justify-center text-sm sr-muted text-center px-6">
+                    {% if convo.listing_id %}Ask about condition, price or a campus meetup time.{% else %}Say hello to {{ other_name }}.{% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Composer -->
+        <div id="composerArea">
+        {% if can_send %}
+            <form method="POST" id="composer" class="msg-composer" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="reply_to" id="replyTo" value="">
+                <div class="reply-bar" id="replyBar" hidden>
+                    {{ icon('reply', 'w-4 h-4 shrink-0') }}
+                    <span class="min-w-0 flex-1"><span class="font-semibold" id="replyWho"></span><span class="block truncate sr-muted" id="replyText"></span></span>
+                    <button type="button" class="icon-btn" id="replyCancel" aria-label="Cancel reply">{{ icon('x') }}</button>
+                </div>
+                <div class="att-preview" id="attPreview" hidden></div>
+                <div class="rec-bar" id="recBar" hidden>
+                    <span class="rec-dot" aria-hidden="true"></span>
+                    <span class="font-semibold" id="recTime" role="timer">0:00</span>
+                    <span class="sr-muted flex-1">Recording voice message (up to 2 minutes)</span>
+                    <button type="button" class="btn btn-ghost btn-xs rounded-md" id="recCancel">Cancel</button>
+                    <button type="button" class="btn brand-button btn-xs rounded-md" id="recSend">Send</button>
+                </div>
+                <div class="composer-row" id="composerRow">
+                    <label class="icon-btn cursor-pointer" title="Attach photos, videos or documents" aria-label="Attach files">
+                        {{ icon('paperclip') }}
+                        <input type="file" name="attachments" id="attInput" multiple class="sr-only"
+                               accept="image/png,image/jpeg,image/webp{% if av_available %},video/mp4,video/webm,video/quicktime{% endif %},.pdf,.docx,.xlsx,.pptx,.txt">
+                    </label>
+                    <button type="button" class="icon-btn" id="emojiBtn" aria-label="Insert emoji" aria-haspopup="dialog">{{ icon('smile') }}</button>
+                    <textarea name="content" id="composerText" rows="1" maxlength="{{ message_max }}" autocomplete="off"
+                              placeholder="Write a message" aria-label="Message"
+                              class="textarea textarea-bordered flex-1 rounded-xl text-sm leading-snug"></textarea>
+                    {% if av_available %}
+                        <button type="button" class="icon-btn" id="micBtn" aria-label="Record a voice message" hidden>{{ icon('mic') }}</button>
+                    {% endif %}
+                    <button type="submit" class="btn brand-button rounded-xl" aria-label="Send">{{ icon('send', 'w-4 h-4') }}<span class="hidden sm:inline">Send</span></button>
+                </div>
+                <p class="text-[11px] sr-muted px-1" id="composerHint">Photos up to 5 MB{% if av_available %}, videos up to 3 minutes and 50 MB{% endif %}, documents (PDF, Word, Excel, PowerPoint, text) up to 10 MB. Up to 4 files.{% if not av_available %} Videos and voice messages are switched off on this server (FFmpeg isn't installed).{% endif %}</p>
+                <p class="text-xs text-error px-1" id="composerError" role="alert" hidden></p>
+            </form>
+        {% else %}
+            <div class="msg-composer text-sm sr-muted text-center">
+                {% if blocked %}You can't message this account.{% else %}This student has deactivated their account. You can still read this conversation.{% endif %}
+            </div>
+        {% endif %}
+        </div>
+
+        <!-- Emoji picker (insert into composer, or react) -->
+        <div class="emoji-pop" id="emojiPop" hidden role="dialog" aria-label="Emoji">
+            {% for name, group in emoji_groups %}
+                <h3>{{ name }}</h3>
+                <div class="emoji-grid">{% for e in group.split() %}<button type="button" data-emoji="{{ e }}" aria-label="{{ e }}">{{ e }}</button>{% endfor %}</div>
+            {% endfor %}
+        </div>
+
+        <!-- Message menu -->
+        <div class="msg-menu" id="msgMenu" hidden role="menu">
+            <div class="quick">
+                {% for e in quick_reactions %}<button type="button" data-quick="{{ e }}" aria-label="React {{ e }}">{{ e }}</button>{% endfor %}
+                <button type="button" data-more-emoji aria-label="More reactions" class="!text-base">{{ icon('plus', 'w-4 h-4 mx-auto') }}</button>
+            </div>
+            <button type="button" class="mi" data-mi="reply">{{ icon('reply') }} Reply</button>
+            <button type="button" class="mi" data-mi="copy">{{ icon('link') }} Copy text</button>
+            <button type="button" class="mi" data-mi="edit">{{ icon('edit') }} Edit</button>
+            <button type="button" class="mi text-error" data-mi="delete">{{ icon('trash') }} Delete for everyone</button>
+        </div>
+        <form method="POST" id="deleteForm" hidden data-confirm="The message and any files in it will be removed for both of you." data-confirm-title="Delete this message?" data-confirm-action="Delete">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        </form>
+    </section>
+</div>
+
+<dialog id="reportUserDialog" class="sr-dialog" aria-labelledby="reportUserTitle">
+    <form method="POST" action="{{ url_for('report_user', username=other_username) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('chat', conversation_id=convo.conversation_id) }}">
+        <div class="sr-dialog-body space-y-3">
+            <div>
+                <h2 id="reportUserTitle" class="font-display font-extrabold text-base">Report @{{ other_username }}</h2>
+                <p class="text-xs sr-muted mt-1">Moderators review reports about accounts. Reporting doesn't block anyone; you can do that from this menu too.</p>
+            </div>
+            <select name="reason" required class="select select-bordered select-sm w-full" aria-label="Reason">
+                <option value="" disabled selected>Choose a reason</option>
+                {% for code, label in report_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+            <textarea name="details" maxlength="500" rows="3" placeholder="What happened? (optional)" class="textarea textarea-bordered textarea-sm w-full"></textarea>
+        </div>
+        <div class="sr-dialog-actions">
+            <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" data-close-dialog>Cancel</button>
+            <button type="submit" class="btn btn-sm rounded-lg brand-button">Send report</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+(function () {
+    const box = document.getElementById("messages-box");
+    const me = "{{ g.user.user_name }}";
+    const EDIT_WINDOW = {{ edit_window }};
+    const URLS = {
+        updates: "{{ url_for('chat_updates', conversation_id=convo.conversation_id) }}",
+        react: "{{ url_for('react_message', message_id=0) }}",
+        edit: "{{ url_for('edit_message', message_id=0) }}",
+        del: "{{ url_for('delete_message', message_id=0) }}",
+        send: "{{ url_for('chat', conversation_id=convo.conversation_id) }}"
+    };
+    function urlFor(base, id) { return base.replace(/0$/, String(id)); }
+    // Server and browser clocks differ; edit windows use the server's time.
+    const clockSkew = new Date("{{ server_time }}").getTime() - Date.now();
+    let since = "{{ server_time }}";
+
+    function addDaySeparators() {
+        let lastDay = null;
+        box.querySelectorAll(".msg-day").forEach(function (el) { el.remove(); });
+        box.querySelectorAll(".bubble-row").forEach(function (row) {
+            if (row.dataset.day !== lastDay) {
+                const sep = document.createElement("div");
+                sep.className = "msg-day"; sep.textContent = row.dataset.dayLabel;
+                row.parentNode.insertBefore(sep, row);
+                lastDay = row.dataset.day;
+            }
+        });
+    }
+    function initMedia(root) { if (window.srInitPlayers) srInitPlayers(root); if (window.srInitVoice) srInitVoice(root); }
+    addDaySeparators(); initMedia(box);
+    box.scrollTop = box.scrollHeight;
+
+    function post(url, data) {
+        const body = data instanceof FormData ? data : new FormData();
+        if (!(data instanceof FormData)) Object.keys(data || {}).forEach(function (k) { body.append(k, data[k]); });
+        return fetch(url, { method: "POST", headers: { "Accept": "application/json" }, body: body, redirect: "follow" })
+            .then(function (r) {
+                // A redirect or an HTML page means the server didn't take the request
+                // (signed out, switched account, no access): never count that as sent.
+                const isJson = (r.headers.get("Content-Type") || "").indexOf("application/json") !== -1;
+                return r.json().catch(function () { return {}; }).then(function (d) {
+                    const ok = r.ok && !r.redirected && isJson && d.ok !== false;
+                    if (!ok && !d.error && (r.redirected || !isJson)) d = { error: "You're no longer signed in as @" + me + " in this tab. Reload the page and try again." };
+                    return { ok: ok, status: r.status, d: d };
+                });
+            });
+    }
+
+    // ---------- Polling: new messages + changed ones (edits, deletes, reactions, read state) ----------
+    let polling = false;
+    function lastId() { const rows = box.querySelectorAll(".bubble-row"); return rows.length ? rows[rows.length - 1].dataset.messageId : 0; }
+    function poll() {
+        if (polling) return;
+        polling = true;
+        fetch(URLS.updates + "?after=" + lastId() + "&since=" + encodeURIComponent(since), { headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                since = data.since;
+                (data.changed || []).forEach(function (c) {
+                    const old = document.getElementById("m" + c.id);
+                    if (!old || old.classList.contains("editing")) return;
+                    const tmp = document.createElement("div"); tmp.innerHTML = c.html.trim();
+                    const fresh = tmp.querySelector(".bubble-row");
+                    if (fresh) { old.replaceWith(fresh); initMedia(fresh); }
+                });
+                if (data.html) {
+                    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+                    const empty = document.getElementById("messages-empty"); if (empty) empty.remove();
+                    box.insertAdjacentHTML("beforeend", data.html);
+                    initMedia(box);
+                    if (nearBottom) box.scrollTop = box.scrollHeight;
+                }
+                addDaySeparators();
+                if (data.can_send === false && document.getElementById("composer")) {
+                    document.getElementById("composerArea").innerHTML = '<div class="msg-composer text-sm sr-muted text-center">You can\'t send messages in this conversation any more.</div>';
+                }
+            })
+            .catch(function () {})
+            .finally(function () { polling = false; });
+    }
+    setInterval(function () { if (!document.hidden) poll(); }, 6000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+
+    // ---------- Message menu ----------
+    const menu = document.getElementById("msgMenu");
+    let menuRow = null;
+    function rowText(row) { const t = row.querySelector(".bubble-text"); return t ? t.textContent : ""; }
+    function canEdit(row) {
+        if (row.dataset.mine !== "1" || row.dataset.kind !== "TEXT" || row.classList.contains("is-deleted")) return false;
+        return (Date.now() + clockSkew - new Date(row.dataset.sent).getTime()) / 1000 < EDIT_WINDOW;
+    }
+    function placeNear(el, anchor) {
+        const pane = box.parentElement.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+        el.hidden = false;
+        let top = a.bottom - pane.top + 4, left = a.left - pane.left;
+        if (top + el.offsetHeight > pane.height - 8) top = a.top - pane.top - el.offsetHeight - 4;
+        left = Math.max(8, Math.min(left, pane.width - el.offsetWidth - 8));
+        el.style.top = Math.max(8, top) + "px"; el.style.left = left + "px";
+    }
+    function closeMenus() {
+        menu.hidden = true; emojiPop.hidden = true;
+        document.querySelectorAll(".bubble-row.selected").forEach(function (r) { r.classList.remove("selected"); });
+    }
+    function openMenu(row, anchor, reactOnly) {
+        closeMenus(); menuRow = row; row.classList.add("selected");
+        menu.querySelectorAll(".mi").forEach(function (b) { b.hidden = !!reactOnly; });
+        if (!reactOnly) {
+            menu.querySelector('[data-mi="edit"]').hidden = !canEdit(row);
+            menu.querySelector('[data-mi="delete"]').hidden = row.dataset.mine !== "1";
+            menu.querySelector('[data-mi="copy"]').hidden = !rowText(row);
+            menu.querySelector('[data-mi="reply"]').hidden = !document.getElementById("composer");
+        }
+        placeNear(menu, anchor);
+        const first = menu.querySelector(".quick button"); if (first) first.focus();
+    }
+    box.addEventListener("click", function (e) {
+        const act = e.target.closest("[data-act]");
+        if (act) {
+            const row = act.closest(".bubble-row");
+            if (act.dataset.act === "reply") { startReply(row); return; }
+            openMenu(row, act, act.dataset.act === "react");
+            return;
+        }
+        const chip = e.target.closest("[data-react]");
+        if (chip) { react(chip.closest(".bubble-row"), chip.dataset.react); return; }
+        const jump = e.target.closest("[data-jump]");
+        if (jump) {
+            const target = document.getElementById("m" + jump.dataset.jump);
+            if (target) { e.preventDefault(); target.scrollIntoView({ block: "center" }); target.classList.add("flash"); setTimeout(function () { target.classList.remove("flash"); }, 1400); }
+            return;
+        }
+        // Touch: tap a bubble to show its actions
+        const bubbleRow = e.target.closest(".bubble-row");
+        if (bubbleRow && window.matchMedia("(hover: none)").matches && !e.target.closest("a, button, video, .voice")) {
+            const was = bubbleRow.classList.contains("selected");
+            closeMenus(); if (!was) bubbleRow.classList.add("selected");
+        }
+    });
+    // Long-press / right-click opens the menu
+    box.addEventListener("contextmenu", function (e) {
+        const row = e.target.closest(".bubble-row:not(.is-deleted)");
+        if (!row || e.target.closest("a, video")) return;
+        e.preventDefault(); openMenu(row, row.querySelector(".bubble") || row);
+    });
+    document.addEventListener("click", function (e) {
+        if (!e.target.closest("#msgMenu, #emojiPop, [data-act], #emojiBtn")) closeMenus();
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeMenus(); cancelReply(); } });
+
+    function react(row, emoji) {
+        closeMenus();
+        post(urlFor(URLS.react, row.dataset.messageId), { emoji: emoji }).then(function (res) {
+            if (!res.ok) srToast(res.d.error || "Couldn't add that reaction.");
+            poll();
+        });
+    }
+    menu.addEventListener("click", function (e) {
+        const q = e.target.closest("[data-quick]");
+        if (q && menuRow) { react(menuRow, q.dataset.quick); return; }
+        if (e.target.closest("[data-more-emoji]") && menuRow) { const row = menuRow; menu.hidden = true; openEmoji(row.querySelector(".bubble") || row, function (em) { react(row, em); }); return; }
+        const mi = e.target.closest("[data-mi]");
+        if (!mi || !menuRow) return;
+        const row = menuRow; closeMenus();
+        if (mi.dataset.mi === "reply") startReply(row);
+        if (mi.dataset.mi === "copy") {
+            const t = rowText(row);
+            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(function () { srToast("Copied."); });
+        }
+        if (mi.dataset.mi === "edit") startEdit(row);
+        if (mi.dataset.mi === "delete") {
+            const f = document.getElementById("deleteForm");
+            f.action = urlFor(URLS.del, row.dataset.messageId);
+            f.dataset.rowId = row.dataset.messageId;
+            f.requestSubmit();
+        }
+    });
+    document.getElementById("deleteForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        post(this.action, new FormData(this)).then(function (res) { if (!res.ok) srToast("Couldn't delete that message."); poll(); });
+    });
+
+    // ---------- Edit in place ----------
+    function startEdit(row) {
+        const textEl = row.querySelector(".bubble-text");
+        if (!textEl) return;
+        row.classList.add("editing");
+        const original = textEl.textContent;
+        const wrap = document.createElement("div");
+        wrap.className = "space-y-1.5";
+        wrap.innerHTML = '<textarea class="textarea textarea-bordered textarea-sm w-full text-base-content bg-base-100" rows="2" maxlength="{{ message_max }}" aria-label="Edit message"></textarea>' +
+            '<div class="flex justify-end gap-1.5"><button type="button" class="btn btn-ghost btn-xs" data-cancel>Cancel</button><button type="button" class="btn btn-xs bg-base-100 text-base-content" data-save>Save</button></div>';
+        const ta = wrap.querySelector("textarea"); ta.value = original;
+        textEl.replaceWith(wrap); ta.focus();
+        function done() { row.classList.remove("editing"); poll(); }
+        wrap.querySelector("[data-cancel]").addEventListener("click", function () { wrap.replaceWith(textEl); row.classList.remove("editing"); });
+        wrap.querySelector("[data-save]").addEventListener("click", function () {
+            const val = ta.value.trim();
+            if (!val || val === original) { wrap.replaceWith(textEl); row.classList.remove("editing"); return; }
+            post(urlFor(URLS.edit, row.dataset.messageId), { content: val }).then(function (res) {
+                if (!res.ok) { srToast(res.d.error || "Couldn't edit that message."); wrap.replaceWith(textEl); row.classList.remove("editing"); return; }
+                textEl.textContent = val; wrap.replaceWith(textEl); done();
+            });
+        });
+        ta.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); wrap.querySelector("[data-save]").click(); }
+            if (e.key === "Escape") { e.stopPropagation(); wrap.querySelector("[data-cancel]").click(); }
+        });
+    }
+
+    // ---------- Emoji picker ----------
+    const emojiPop = document.getElementById("emojiPop");
+    let emojiCallback = null;
+    function openEmoji(anchor, cb) { emojiCallback = cb; placeNear(emojiPop, anchor); const b = emojiPop.querySelector("button"); if (b) b.focus(); }
+    emojiPop.addEventListener("click", function (e) {
+        const b = e.target.closest("[data-emoji]");
+        if (!b || !emojiCallback) return;
+        const cb = emojiCallback;
+        if (cb.keepOpen) { cb(b.dataset.emoji); } else { emojiPop.hidden = true; cb(b.dataset.emoji); }
+    });
+
+    // ---------- Composer ----------
+    const form = document.getElementById("composer");
+    if (!form) return;
+    const text = document.getElementById("composerText"), err = document.getElementById("composerError");
+    const attInput = document.getElementById("attInput"), attPreview = document.getElementById("attPreview");
+    const replyTo = document.getElementById("replyTo"), replyBar = document.getElementById("replyBar");
+    const sendBtn = form.querySelector('button[type="submit"]');
+    const grow = function () { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 140) + "px"; };
+    text.addEventListener("input", function () { grow(); syncMic(); });
+    text.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing && window.matchMedia("(min-width: 900px)").matches) {
+            e.preventDefault(); form.requestSubmit();
+        }
+    });
+    function showError(msg) { err.textContent = msg || ""; err.hidden = !msg; }
+
+    function startReply(row) {
+        if (!row) return;
+        replyTo.value = row.dataset.messageId;
+        document.getElementById("replyWho").textContent = row.dataset.mine === "1" ? "Replying to yourself" : "Replying to @" + row.dataset.sender;
+        const t = rowText(row) || (row.querySelector(".voice") ? "Voice message" : row.querySelector(".att-grid, .att-file") ? "Attachment" : row.querySelector(".share-card") ? "Shared post" : "");
+        document.getElementById("replyText").textContent = t.slice(0, 140);
+        replyBar.hidden = false; text.focus();
+    }
+    function cancelReply() { if (replyTo) { replyTo.value = ""; replyBar.hidden = true; } }
+    document.getElementById("replyCancel").addEventListener("click", cancelReply);
+
+    document.getElementById("emojiBtn").addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (!emojiPop.hidden) { emojiPop.hidden = true; return; }
+        const insert = function (em) {
+            const s = text.selectionStart || text.value.length, en = text.selectionEnd || text.value.length;
+            text.value = text.value.slice(0, s) + em + text.value.slice(en);
+            text.selectionStart = text.selectionEnd = s + em.length; text.focus(); grow(); syncMic();
+        };
+        insert.keepOpen = true;
+        openEmoji(this, insert);
+    });
+
+    // Attachments: show what will be sent; the server checks every file again.
+    const LIMITS = { image: 5, video: 50, doc: 10 };
+    function kindOf(f) { return /^image\//.test(f.type) ? "image" : /^video\//.test(f.type) ? "video" : "doc"; }
+    function renderAttachments() {
+        attPreview.innerHTML = ""; showError("");
+        const files = Array.from(attInput.files || []);
+        attPreview.hidden = !files.length;
+        if (files.length > 4) showError("You can attach up to 4 files at once.");
+        files.forEach(function (f) {
+            const k = kindOf(f);
+            if (f.size > LIMITS[k] * 1024 * 1024) showError(f.name + " is larger than " + LIMITS[k] + " MB.");
+            const chip = document.createElement("span"); chip.className = "att-chip";
+            const label = document.createElement("span"); label.className = "truncate text-xs"; label.textContent = f.name;
+            if (k === "image") { const img = document.createElement("img"); img.src = URL.createObjectURL(f); img.alt = ""; chip.appendChild(img); }
+            else { const ic = document.createElement("span"); ic.className = "att-chip-icon text-[10px] font-bold"; ic.textContent = k === "video" ? "VIDEO" : (f.name.split(".").pop() || "FILE").toUpperCase().slice(0, 4); chip.appendChild(ic); }
+            chip.appendChild(label); attPreview.appendChild(chip);
+        });
+        if (files.length) {
+            const clear = document.createElement("button"); clear.type = "button"; clear.className = "btn btn-ghost btn-xs ml-auto"; clear.textContent = "Remove";
+            clear.addEventListener("click", function () { attInput.value = ""; renderAttachments(); syncMic(); });
+            attPreview.appendChild(clear);
+        }
+        syncMic();
+    }
+    attInput.addEventListener("change", renderAttachments);
+
+    function sending(on) { sendBtn.disabled = on; sendBtn.classList.toggle("loading", on); }
+    form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const hasFiles = attInput.files && attInput.files.length;
+        if (!text.value.trim() && !hasFiles) return;
+        if (!err.hidden && err.textContent) return;
+        sending(true);
+        post(URLS.send, new FormData(form)).then(function (res) {
+            if (!res.ok) { showError(res.d.error || "Your message couldn't be sent."); return; }
+            text.value = ""; grow(); attInput.value = ""; renderAttachments(); cancelReply(); showError("");
+            poll(); setTimeout(function () { box.scrollTop = box.scrollHeight; }, 300);
+        }).catch(function () { showError("Your message couldn't be sent. Check your connection."); })
+          .finally(function () { sending(false); text.focus(); });
+    });
+
+    // ---------- Voice messages (MediaRecorder) ----------
+    const mic = document.getElementById("micBtn");
+    const recBar = document.getElementById("recBar"), recTime = document.getElementById("recTime"), row = document.getElementById("composerRow");
+    const canRecord = mic && navigator.mediaDevices && window.MediaRecorder;
+    function syncMic() { if (mic) mic.hidden = !canRecord || !!text.value.trim() || (attInput.files && attInput.files.length > 0); }
+    syncMic();
+    if (canRecord) {
+        let rec = null, chunks = [], started = 0, tick = null, stream = null, sendAfter = false;
+        const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find(function (t) { return MediaRecorder.isTypeSupported(t); }) || "";
+        function stopAll() { clearInterval(tick); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); recBar.hidden = true; row.hidden = false; }
+        mic.addEventListener("click", function () {
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+                stream = s; chunks = []; sendAfter = false;
+                rec = new MediaRecorder(s, type ? { mimeType: type } : undefined);
+                rec.ondataavailable = function (ev) { if (ev.data.size) chunks.push(ev.data); };
+                rec.onstop = function () {
+                    stopAll();
+                    if (!sendAfter || !chunks.length) return;
+                    const mime = rec.mimeType || type || "audio/webm";
+                    const ext = mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("mp4") >= 0 ? "m4a" : "webm";
+                    const fd = new FormData();
+                    fd.append("csrf_token", form.querySelector('[name="csrf_token"]').value);
+                    fd.append("reply_to", replyTo.value);
+                    fd.append("voice", new Blob(chunks, { type: mime }), "voice." + ext);
+                    sending(true);
+                    post(URLS.send, fd).then(function (res) {
+                        if (!res.ok) { showError(res.d.error || "The voice message couldn't be sent."); return; }
+                        cancelReply(); showError(""); poll(); setTimeout(function () { box.scrollTop = box.scrollHeight; }, 300);
+                    }).finally(function () { sending(false); });
+                };
+                rec.start(250); started = Date.now();
+                row.hidden = true; recBar.hidden = false; recTime.textContent = "0:00";
+                tick = setInterval(function () {
+                    const s = Math.floor((Date.now() - started) / 1000);
+                    recTime.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+                    if (s >= 120) { sendAfter = true; rec.stop(); }
+                }, 250);
+            }).catch(function () { showError("Microphone access was blocked. Allow it in your browser to record voice messages."); });
+        });
+        document.getElementById("recCancel").addEventListener("click", function () { sendAfter = false; if (rec && rec.state !== "inactive") rec.stop(); });
+        document.getElementById("recSend").addEventListener("click", function () { sendAfter = true; if (rec && rec.state !== "inactive") rec.stop(); });
+    }
+    if (window.matchMedia("(min-width: 900px)").matches) text.focus();
+})();
+</script>
+{% endblock %}

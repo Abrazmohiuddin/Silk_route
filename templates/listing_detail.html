@@ -1,0 +1,986 @@
+{% extends "base.html" %}
+
+{% block title %}{{ listing.title }} | Silk Route{% endblock %}
+{% block page_heading %}{{ listing.category_name or 'Listing Details' }}{% endblock %}
+
+{% block head %}
+<style>
+    .price-accent {
+        color: #15603E;
+    }
+
+    [data-theme="dark"] .price-accent {
+        color: #A3D900;
+    }
+
+    .gallery-stage {
+        position: relative;
+        min-height: 320px;
+        height: min(62vh, 520px);
+        background:
+            radial-gradient(circle at 50% 50%, rgba(163, 217, 0, 0.06), transparent 70%),
+            var(--color-base-200);
+    }
+
+    .gallery-thumb {
+        border: 2px solid transparent;
+        opacity: 0.72;
+        transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gallery-thumb:hover {
+        opacity: 1;
+        border-color: rgba(163, 217, 0, 0.65);
+    }
+
+    .gallery-thumb.active {
+        opacity: 1;
+        border-color: #15603E;
+        box-shadow: 0 0 0 2px rgba(163, 217, 0, 0.45);
+    }
+
+    [data-theme="dark"] .gallery-thumb.active {
+        border-color: #A3D900;
+        box-shadow: 0 0 0 2px rgba(163, 217, 0, 0.25);
+    }
+
+    .quick-offer-chip {
+        border: 1px solid var(--color-base-300);
+        background: var(--color-base-200);
+        transition: all 0.16s ease;
+    }
+
+    .quick-offer-chip:hover,
+    .quick-offer-chip.selected {
+        border-color: #15603E;
+        background: rgba(21, 96, 62, 0.1);
+        color: #15603E;
+    }
+
+    [data-theme="dark"] .quick-offer-chip:hover,
+    [data-theme="dark"] .quick-offer-chip.selected {
+        border-color: #A3D900;
+        background: rgba(163, 217, 0, 0.14);
+        color: #A3D900;
+    }
+
+    .action-pill-btn {
+        border: 1px solid var(--color-base-300);
+        background: var(--color-base-100);
+        transition: all 0.16s ease;
+    }
+
+    .action-pill-btn:hover {
+        border-color: #A3D900;
+        background: var(--color-base-200);
+    }
+
+    .action-pill-btn.saved {
+        border-color: #15603E;
+        background: rgba(163, 217, 0, 0.2);
+        color: #15603E;
+    }
+
+    [data-theme="dark"] .action-pill-btn.saved {
+        border-color: #A3D900;
+        background: rgba(163, 217, 0, 0.16);
+        color: #A3D900;
+    }
+    /* 6.1 star rating input: radios 5..1 laid out right-to-left so hover/checked fill to the left */
+    .star-input { display: inline-flex; flex-direction: row-reverse; gap: 2px; border: 0; padding: 0; margin: 0; }
+    .star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .star-input label { font-size: 26px; line-height: 1; cursor: pointer; color: color-mix(in srgb, currentColor 25%, transparent); transition: color .1s; }
+    .star-input label:hover, .star-input label:hover ~ label,
+    .star-input input:checked ~ label { color: #f59e0b; }
+    .star-input input:focus-visible + label { outline: 2px solid #A3D900; outline-offset: 2px; border-radius: 4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Top Breadcrumb & Listing Utility Actions -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-xs sm:text-sm text-base-content/65 min-w-0">
+            <a href="{{ url_for('index') }}"
+               class="inline-flex items-center gap-1.5 font-semibold text-base-content/80 hover:text-[#15603E] dark:hover:text-[#A3D900] transition no-underline shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+                Marketplace
+            </a>
+
+            {% if listing.category_name %}
+                <span class="opacity-40">/</span>
+                <a href="{{ url_for('index', category=listing.category_id) if listing.category_id is defined and listing.category_id else url_for('index') }}"
+                   class="hover:underline truncate max-w-[140px] sm:max-w-[200px] no-underline text-base-content/65">
+                    {{ listing.category_name }}
+                </a>
+            {% endif %}
+
+            <span class="opacity-40 hidden sm:inline">/</span>
+            <span class="font-medium text-base-content truncate max-w-[180px] sm:max-w-[260px] hidden sm:inline">
+                {{ listing.title }}
+            </span>
+        </nav>
+
+        <!-- Database-Backed Save, Share & Report Controls -->
+        <div class="flex items-center gap-2">
+            {% if g.user %}
+                <form id="saveListingForm"
+                      method="POST"
+                      action="{{ url_for('toggle_save_listing', listing_id=listing.listing_id) }}"
+                      class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <!-- Explicit intent so a stale page never does the opposite of what it shows.
+                         Not named "action": that would hide the form's action URL from JavaScript. -->
+                    <input type="hidden" name="save_action" id="saveListingAction"
+                           value="{{ 'unsave' if is_saved else 'save' }}">
+                    <button type="submit"
+                            id="saveListingBtn"
+                            class="action-pill-btn {{ 'saved' if is_saved else '' }} btn btn-xs sm:btn-sm rounded-xl gap-1.5 font-semibold"
+                            aria-pressed="{{ 'true' if is_saved else 'false' }}">
+                        <svg id="saveListingIcon"
+                             class="w-4 h-4"
+                             viewBox="0 0 24 24"
+                             fill="{{ 'currentColor' if is_saved else 'none' }}"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                        <span id="saveListingLabel">{{ 'Saved' if is_saved else 'Save' }}</span>
+                    </button>
+                </form>
+            {% else %}
+                <a href="{{ url_for('login') }}"
+                   class="action-pill-btn btn btn-xs sm:btn-sm rounded-xl gap-1.5 font-semibold no-underline">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span>Save</span>
+                </a>
+            {% endif %}
+
+            <button type="button"
+                    id="shareListingBtn"
+                    onclick="shareListing()"
+                    class="action-pill-btn btn btn-xs sm:btn-sm rounded-xl gap-1.5 font-semibold">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="18" cy="5" r="3"></circle>
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="19" r="3"></circle>
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                <span id="shareListingLabel">Share</span>
+            </button>
+
+            {% if not is_seller %}
+                {% if g.user and g.user.is_verified %}
+                    <button type="button"
+                            onclick="document.getElementById('reportModal').showModal()"
+                            class="action-pill-btn btn btn-xs sm:btn-sm rounded-xl gap-1.5 font-medium text-base-content/70 hover:text-error"
+                            title="Report listing">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                            <line x1="4" y1="22" x2="4" y2="15"></line>
+                        </svg>
+                        <span class="hidden sm:inline">Report</span>
+                    </button>
+                {% else %}
+                    <a href="{{ url_for('login') }}"
+                       class="action-pill-btn btn btn-xs sm:btn-sm rounded-xl gap-1.5 font-medium text-base-content/70 hover:text-error no-underline"
+                       title="Log in to report listing">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                            <line x1="4" y1="22" x2="4" y2="15"></line>
+                        </svg>
+                        <span class="hidden sm:inline">Report</span>
+                    </a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Main Two-Column Responsive Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN (8 cols): Photo Gallery, Description, Specifications & Safety -->
+        <div class="lg:col-span-8 space-y-6">
+
+            <!-- Photo Gallery Card -->
+            <div class="rounded-3xl border border-base-300 bg-base-100 overflow-hidden shadow-sm">
+                <div class="gallery-stage flex items-center justify-center group select-none">
+                    <img
+                        id="main-photo"
+                        src="{{ images[0].image_url if images else 'https://placehold.co/1000x700?text=No+Image' }}"
+                        alt="{{ listing.title }}"
+                        onclick="openLightbox()"
+                        class="w-full h-full object-contain p-2 sm:p-4 cursor-zoom-in transition-opacity duration-200"
+                    />
+
+                    {% if images|length > 1 %}
+                        <!-- Photo Counter Pill -->
+                        <div class="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-base-100/90 backdrop-blur-md border border-base-300 text-xs font-bold shadow-xs">
+                            <span id="photoCounter">1</span> / {{ images|length }}
+                        </div>
+
+                        <!-- Previous / Next Gallery Controls -->
+                        <button type="button"
+                                onclick="stepGallery(-1)"
+                                aria-label="Previous photo"
+                                class="btn btn-circle btn-sm bg-base-100/90 hover:bg-base-100 border border-base-300 shadow-md absolute left-3 top-1/2 -translate-y-1/2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                        </button>
+
+                        <button type="button"
+                                onclick="stepGallery(1)"
+                                aria-label="Next photo"
+                                class="btn btn-circle btn-sm bg-base-100/90 hover:bg-base-100 border border-base-300 shadow-md absolute right-3 top-1/2 -translate-y-1/2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </button>
+                    {% endif %}
+
+                    {% if images %}
+                        <!-- Expand Lightbox Button -->
+                        <button type="button"
+                                onclick="openLightbox()"
+                                class="btn btn-xs sm:btn-sm rounded-xl bg-base-100/90 hover:bg-base-100 border border-base-300 shadow-xs absolute bottom-3.5 right-3.5 gap-1.5 font-semibold">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <polyline points="9 21 3 21 3 15"></polyline>
+                                <line x1="21" y1="3" x2="14" y2="10"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>
+                            <span class="hidden sm:inline">Expand</span>
+                        </button>
+                    {% else %}
+                        <div class="absolute bottom-4 text-xs font-medium text-base-content/50">
+                            No photos uploaded for this listing
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Thumbnail Strip -->
+                {% if images|length > 1 %}
+                    <div class="flex gap-3 p-4 overflow-x-auto bg-base-100 border-t border-base-300">
+                        {% for img in images %}
+                            <button
+                                type="button"
+                                class="gallery-thumb {{ 'active' if loop.first else '' }} shrink-0 w-20 h-20 rounded-xl overflow-hidden bg-base-200 cursor-pointer"
+                                data-index="{{ loop.index0 }}"
+                                data-image="{{ img.image_url }}"
+                                aria-label="View photo {{ loop.index }}"
+                                aria-pressed="{{ 'true' if loop.first else 'false' }}"
+                            >
+                                <img src="{{ img.image_url }}"
+                                     alt="Thumbnail {{ loop.index }}"
+                                     class="w-full h-full object-cover" />
+                            </button>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Description & Item Specs Card -->
+            <section class="rounded-3xl border border-base-300 bg-base-100 p-6 sm:p-8 shadow-sm space-y-6">
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="w-2 h-2 rounded-full bg-[#A3D900]"></span>
+                        <h2 class="font-display text-lg sm:text-xl font-extrabold tracking-tight">
+                            Description
+                        </h2>
+                    </div>
+
+                    <p class="text-base-content/80 text-sm sm:text-base leading-relaxed whitespace-pre-line">
+                        {{ listing.description or 'No description provided by the seller.' }}
+                    </p>
+                </div>
+
+                <!-- Structured Item Highlights -->
+                <div class="border-t border-base-300 pt-5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-base-content/50 mb-3">
+                        Item Specifications
+                    </h3>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="rounded-2xl bg-base-200/75 border border-base-300/80 p-3">
+                            <div class="text-[11px] text-base-content/55 font-medium">Category</div>
+                            <div class="text-xs sm:text-sm font-bold mt-0.5 truncate">{{ listing.category_name }}</div>
+                        </div>
+
+                        <div class="rounded-2xl bg-base-200/75 border border-base-300/80 p-3">
+                            <div class="text-[11px] text-base-content/55 font-medium">Listing Type</div>
+                            <div class="text-xs sm:text-sm font-bold mt-0.5 uppercase">{{ listing.listing_type }}</div>
+                        </div>
+
+                        <div class="rounded-2xl bg-base-200/75 border border-base-300/80 p-3">
+                            <div class="text-[11px] text-base-content/55 font-medium">Condition</div>
+                            <div class="text-xs sm:text-sm font-bold mt-0.5">{{ listing.item_condition or 'Not specified' }}</div>
+                        </div>
+
+                        <div class="rounded-2xl bg-base-200/75 border border-base-300/80 p-3">
+                            <div class="text-[11px] text-base-content/55 font-medium">Listed On</div>
+                            <div class="text-xs sm:text-sm font-bold mt-0.5">{{ listing.created_at.strftime('%d %b %Y') }}</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Campus Exchange Safety Tip -->
+            <div class="rounded-2xl border border-base-300 bg-base-100/80 p-4 sm:p-5 flex items-start gap-3.5">
+                <div class="w-9 h-9 rounded-xl bg-[#A3D900]/20 text-[#15603E] dark:text-[#A3D900] flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                </div>
+                <div class="text-xs sm:text-sm text-base-content/70 leading-relaxed">
+                    <span class="font-bold text-base-content">Campus Exchange Tip:</span>
+                    Meet in well-lit public campus spots such as the library entrance, student center, or hostel common area, and inspect the item before completing payment.
+                </div>
+            </div>
+
+            <!-- Reviews (6.1): the buyers' reviews of the seller from THIS listing.
+                 The same review records appear on the seller's profile. -->
+            <section id="reviews" class="rounded-3xl border border-base-300 bg-base-100 p-6 sm:p-8 shadow-sm" aria-labelledby="listingReviewsTitle">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 id="listingReviewsTitle" class="font-display text-xl font-extrabold tracking-tight flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#A3D900]"></span> Reviews
+                    </h2>
+                    {% if listing_reviews %}<span class="text-xs font-semibold text-base-content/60">{{ listing_reviews|length }} from buyers of this listing</span>{% endif %}
+                </div>
+
+                {% for t in reviews_to_write %}
+                    <form method="POST" action="{{ url_for('submit_review', order_id=t.order_id) }}" class="review-form mt-4 rounded-2xl border border-[#A3D900]/60 bg-base-200/60 p-4 space-y-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ url_for('listing_detail', listing_id=listing.listing_id) }}#reviews">
+                        <div class="text-sm font-semibold">Your transaction is complete. Review the {{ t.other_role }}, {{ t.other_name }} (@{{ t.other_username }})</div>
+                        <fieldset class="star-input" aria-label="Rating">
+                            {% for v in [5, 4, 3, 2, 1] %}
+                                <input type="radio" id="r{{ t.order_id }}-{{ v }}" name="rating" value="{{ v }}" required>
+                                <label for="r{{ t.order_id }}-{{ v }}" title="{{ v }} star{{ 's' if v > 1 }}">★</label>
+                            {% endfor %}
+                        </fieldset>
+                        <textarea name="comment" required minlength="{{ review_min }}" maxlength="{{ review_max }}" rows="3"
+                                  class="textarea textarea-bordered w-full rounded-xl text-sm"
+                                  placeholder="Describe your experience (at least {{ review_min }} characters)"></textarea>
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-[11px] text-base-content/55">Reviews can't be edited, commented on or reacted to.</span>
+                            <button type="submit" class="btn btn-sm rounded-xl bg-[#A3D900] hover:bg-[#8fbf00] text-black border-0">Post review</button>
+                        </div>
+                    </form>
+                {% endfor %}
+
+                {% if listing_reviews %}
+                    <ul class="mt-4 divide-y divide-base-300">
+                        {% for r in listing_reviews %}
+                            <li class="py-4 flex gap-3">
+                                <a href="{{ url_for('user_profile', username=r.reviewer_username) }}" class="w-10 h-10 rounded-full overflow-hidden bg-[#15603E] text-white flex items-center justify-center text-xs font-bold shrink-0" aria-label="{{ r.reviewer_name }}'s profile">
+                                    {% if r.reviewer_avatar_url %}<img src="{{ r.reviewer_avatar_url }}" alt="" class="w-full h-full object-cover">{% else %}{{ r.reviewer_name|initials }}{% endif %}
+                                </a>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                        <a href="{{ url_for('user_profile', username=r.reviewer_username) }}" class="font-semibold text-sm hover:underline">{{ r.reviewer_name }}</a>
+                                        <span class="text-amber-500 text-sm tracking-tight" aria-label="{{ r.rating }} out of 5 stars">{{ '★' * r.rating }}<span class="text-base-content/25">{{ '★' * (5 - r.rating) }}</span></span>
+                                        <span class="text-[11px] text-base-content/55">{{ r.created_at.strftime('%d %b %Y') }}</span>
+                                    </div>
+                                    {% if r.comment %}<p class="text-sm text-base-content/80 mt-1 whitespace-pre-line">{{ r.comment }}</p>{% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% elif not reviews_to_write %}
+                    <p class="text-sm text-base-content/60 mt-3">No reviews for this listing yet. Buyers can review the seller once both of them confirm the transaction.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- RIGHT COLUMN (4 cols): Price, Offer Box & Seller Profile Card -->
+        <div class="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
+
+            <!-- Primary Purchase / Offer Card -->
+            <section class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm space-y-5">
+
+                <!-- Status & Category Badges -->
+                <div class="flex flex-wrap items-center gap-2">
+                    {% if listing.status == 'AVAILABLE' %}
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold lime-pill">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#0E1310]"></span>
+                            Available
+                        </span>
+                    {% elif listing.status == 'RESERVED' %}
+                        <span class="sr-status sr-status-wait">Reserved</span>
+                    {% elif listing.status == 'EXPIRED' %}
+                        <span class="sr-status sr-status-bad">Expired</span>
+                    {% else %}
+                        <span class="sr-status sr-status-done">{{ listing.status|capitalize }}</span>
+                    {% endif %}
+
+                    <span class="px-2.5 py-1 rounded-lg bg-base-200 border border-base-300 text-xs font-semibold">
+                        {{ listing.category_name }}
+                    </span>
+
+                    <span class="px-2.5 py-1 rounded-lg bg-base-200 border border-base-300 text-xs font-semibold uppercase">
+                        {{ listing.listing_type }}
+                    </span>
+                </div>
+
+                <!-- Title & Price -->
+                <div>
+                    <h1 class="font-display text-2xl sm:text-[26px] font-extrabold leading-snug tracking-tight">
+                        {{ listing.title }}
+                    </h1>
+
+                    <div class="flex items-baseline gap-2.5 mt-3">
+                        <div class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight price-accent">
+                            {% if listing.price == 0 %}
+                                Free
+                            {% else %}
+                                ₹{{ "%.0f"|format(listing.price) }}
+                            {% endif %}
+                        </div>
+
+                        {% if listing.price > 0 %}
+                            <span class="text-xs font-medium text-base-content/50">
+                                Negotiable via offer
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Compact Metadata -->
+                <div class="border-t border-base-300 pt-4 space-y-2.5 text-sm">
+                    {% if listing.item_condition %}
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="text-base-content/60">Condition</span>
+                            <span class="font-bold">{{ listing.item_condition }}</span>
+                        </div>
+                    {% endif %}
+
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-base-content/60">Posted</span>
+                        <span class="font-semibold">{{ listing.created_at.strftime('%d %b %Y') }}</span>
+                    </div>
+                </div>
+
+                <!-- Interactive Action Zone -->
+                <div class="border-t border-base-300 pt-5 space-y-4">
+
+                    {% if is_seller %}
+                        <div class="rounded-xl bg-base-200/80 border border-base-300 p-3 flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+                            <span class="w-2 h-2 rounded-full bg-[#A3D900] shrink-0"></span>
+                            <span>You listed this.{% if listing.status == 'AVAILABLE' and listing.expires_at %} Listed until {{ listing.expires_at.strftime('%d %b %Y') }}.{% elif listing.status == 'EXPIRED' %} It expired and is hidden from search.{% endif %}</span>
+                        </div>
+
+                        {% if seller_offers %}
+                            <div class="space-y-2">
+                                <h3 class="text-xs font-bold uppercase tracking-wider sr-muted">Offers ({{ seller_offers|length }})</h3>
+                                {% for o in seller_offers %}
+                                    <div class="flex items-center gap-2.5 rounded-xl border border-base-300 px-3 py-2 text-sm">
+                                        <span class="avatar-chip avatar-round w-8 h-8 text-[11px] shrink-0">{% if o.buyer_avatar_url %}<img src="{{ o.buyer_avatar_url }}" alt="">{% else %}{{ o.buyer_name|initials }}{% endif %}</span>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="truncate"><strong class="price-accent">{% if o.offered_price == 0 %}Free{% else %}₹{{ "%.0f"|format(o.offered_price) }}{% endif %}</strong> · <a href="{{ url_for('user_profile', username=o.buyer_username) }}" class="hover:underline">@{{ o.buyer_username }}</a></div>
+                                            <div class="text-[11px] sr-muted">{{ o.status|capitalize }} · {{ o.created_at|relative_time }}</div>
+                                        </div>
+                                        {% if o.status == 'PENDING' and listing.status == 'AVAILABLE' %}
+                                            <form method="POST" action="{{ url_for('reject_offer', offer_id=o.offer_id) }}" data-confirm="@{{ o.buyer_username }} will be told their offer was declined." data-confirm-title="Decline this offer?" data-confirm-action="Decline">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn btn-ghost btn-xs rounded-md border border-base-300">Decline</button>
+                                            </form>
+                                            <form method="POST" action="{{ url_for('accept_offer', offer_id=o.offer_id) }}" data-confirm="The listing will be reserved for @{{ o.buyer_username }}. Other offers stay pending in case this falls through." data-confirm-title="Accept this offer?" data-confirm-action="Accept offer" data-confirm-style="brand">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="btn brand-button btn-xs rounded-md">Accept</button>
+                                            </form>
+                                        {% elif o.order_id %}
+                                            <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="btn btn-ghost btn-xs rounded-md border border-base-300">Transaction</a>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <div class="grid grid-cols-2 gap-2">
+                            {% if listing.status in ('AVAILABLE', 'EXPIRED') %}
+                                <form method="POST" action="{{ url_for('renew_listing', listing_id=listing.listing_id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-ghost btn-sm rounded-xl w-full border border-base-300">{{ 'Relist for 60 days' if listing.status == 'EXPIRED' else 'Renew 60 days' }}</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('remove_listing', listing_id=listing.listing_id) }}"
+                                      data-confirm="Are you sure you want to remove this listing? It won't appear in search or on your profile, and pending offers on it will be cancelled. Past offers and messages are kept."
+                                      data-confirm-title="Remove this listing?" data-confirm-action="Remove listing">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-outline btn-error btn-sm rounded-xl w-full">Remove listing</button>
+                                </form>
+                            {% elif listing.status == 'RENTED' %}
+                                <form method="POST" action="{{ url_for('mark_rental_returned', listing_id=listing.listing_id) }}" class="col-span-2"
+                                      data-confirm="The item goes back on the marketplace as available for 60 days." data-confirm-title="Mark as returned?" data-confirm-action="Mark returned" data-confirm-style="brand">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn brand-button btn-sm rounded-xl w-full">Mark rental as returned</button>
+                                </form>
+                            {% elif listing.status == 'RESERVED' %}
+                                <p class="col-span-2 text-xs sr-muted">Reserved for an accepted offer. Finish or cancel it from <a href="{{ url_for('transactions', tab='sales') }}" class="sr-link">Transactions</a>.</p>
+                            {% else %}
+                                <p class="col-span-2 text-xs sr-muted">{{ listing.status|capitalize }} listings stay as history and can't be changed.</p>
+                            {% endif %}
+                        </div>
+
+                    {% elif not g.user %}
+                        <div class="space-y-2.5">
+                            <a href="{{ url_for('login') }}" class="btn brand-button rounded-xl w-full">Log in to make an offer</a>
+                            <p class="text-xs text-center sr-muted">A verified university account is needed to message or make offers.</p>
+                        </div>
+
+                    {% else %}
+                        {% if listing.status == 'AVAILABLE' and not has_pending_offer %}
+                        <form id="offerForm" method="POST" action="{{ url_for('make_offer', listing_id=listing.listing_id) }}" class="space-y-3">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <div class="flex items-center justify-between">
+                                <label for="offered_price" class="text-xs font-bold uppercase tracking-wider sr-muted">Your offer (₹)</label>
+                                {% if listing.price > 0 %}<span class="text-[11px] sr-muted">Asking ₹{{ "%.0f"|format(listing.price) }}</span>{% endif %}
+                            </div>
+                            {% if listing.price > 0 %}
+                                {% set price_num = listing.price|float %}
+                                {% set ask_price = price_num|round|int %}
+                                {% set offer_90 = (price_num * 0.9)|round|int %}
+                                {% set offer_80 = (price_num * 0.8)|round|int %}
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" onclick="setOfferPreset({{ ask_price }}, this)" class="quick-offer-chip selected rounded-xl py-1.5 px-2 text-xs font-bold text-center cursor-pointer">Ask ₹{{ ask_price }}</button>
+                                    {% if offer_90 > 0 and offer_90 != ask_price %}<button type="button" onclick="setOfferPreset({{ offer_90 }}, this)" class="quick-offer-chip rounded-xl py-1.5 px-2 text-xs font-bold text-center cursor-pointer">-10% (₹{{ offer_90 }})</button>{% endif %}
+                                    {% if offer_80 > 0 and offer_80 != offer_90 %}<button type="button" onclick="setOfferPreset({{ offer_80 }}, this)" class="quick-offer-chip rounded-xl py-1.5 px-2 text-xs font-bold text-center cursor-pointer">-20% (₹{{ offer_80 }})</button>{% endif %}
+                                </div>
+                            {% endif %}
+                            <div class="flex gap-2">
+                                <label class="input input-bordered rounded-xl flex items-center gap-1.5 w-full min-w-0">
+                                    <span class="text-sm font-bold opacity-55">₹</span>
+                                    <input id="offered_price" type="number" name="offered_price" value="{{ '%.0f'|format(listing.price) }}" min="0" step="1" max="99999999" required class="grow min-w-0 font-bold text-base" />
+                                </label>
+                                <button id="offerSubmitBtn" type="submit" class="btn brand-button rounded-xl px-5 shrink-0">Send offer</button>
+                            </div>
+                            <p id="offerFeedback" class="hidden text-xs font-medium text-error"></p>
+                            <p class="text-[11px] sr-muted">Prices are agreed between students. Silk Route doesn't process payments.</p>
+                        </form>
+                        {% elif listing.status not in ('AVAILABLE',) %}
+                            <button class="btn rounded-xl w-full" disabled>{{ 'Reserved for another buyer' if listing.status == 'RESERVED' else 'This listing is ' ~ (listing.status|lower) }}</button>
+                        {% endif %}
+
+                        {% if my_offers %}
+                            <div class="{{ 'border-t border-base-300 pt-4' if listing.status == 'AVAILABLE' and not has_pending_offer }} space-y-2">
+                                <h3 class="text-xs font-bold uppercase tracking-wider sr-muted">Your offers ({{ my_offers|length }})</h3>
+                                {% for ofr in my_offers %}
+                                    <div class="flex items-center justify-between gap-3 rounded-xl bg-base-200/85 border border-base-300 px-3 py-2 text-sm"
+                                         data-pending-price="{{ '%.0f'|format(ofr.offered_price) if ofr.status == 'PENDING' else '' }}">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            <span class="font-display font-extrabold price-accent">{% if ofr.offered_price == 0 %}Free{% else %}₹{{ "%.0f"|format(ofr.offered_price) }}{% endif %}</span>
+                                            <span class="sr-status {{ {'PENDING': 'sr-status-wait', 'ACCEPTED': 'sr-status-ok', 'COMPLETED': 'sr-status-done'}.get(ofr.status, 'sr-status-bad' if ofr.status in ('REJECTED', 'CANCELLED') else 'sr-status-done') }}">{{ ofr.status|capitalize }}</span>
+                                        </div>
+                                        {% if ofr.status == 'PENDING' %}
+                                            <form method="POST" action="{{ url_for('withdraw_offer', offer_id=ofr.offer_id) }}"
+                                                  data-confirm="The seller will see that you withdrew it. You can make a new offer while the listing is available." data-confirm-title="Withdraw your offer?" data-confirm-action="Withdraw">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="next" value="{{ url_for('listing_detail', listing_id=listing.listing_id) }}">
+                                                <button type="submit" class="btn btn-ghost btn-xs text-error rounded-lg font-semibold">Withdraw</button>
+                                            </form>
+                                        {% elif ofr.order_id %}
+                                            <a href="{{ url_for('transaction_detail', order_id=ofr.order_id) }}" class="btn btn-ghost btn-xs rounded-lg border border-base-300">Transaction</a>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                                {% if has_pending_offer %}<p class="text-[11px] sr-muted">You can have one pending offer per listing. Withdraw it to make a different one.</p>{% endif %}
+                            </div>
+                        {% endif %}
+
+                        {% if listing.status in ('AVAILABLE', 'RESERVED') %}
+                            <form method="POST" action="{{ url_for('start_conversation', listing_id=listing.listing_id) }}" class="pt-1">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline rounded-xl w-full gap-2 border-base-300 hover:border-[#A3D900] hover:bg-base-200 hover:text-base-content">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                                    Message seller
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Seller Profile Card -->
+            <section class="rounded-3xl border border-base-300 bg-base-100 p-6 shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-base-content/50">
+                        Seller Information
+                    </span>
+
+                    {% if listing.seller_is_verified %}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#A3D900]/20 text-[#15603E] dark:text-[#A3D900] text-[11px] font-bold">
+                            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                            Verified Student
+                        </span>
+                    {% else %}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-base-200 border border-base-300 text-base-content/60 text-[11px] font-semibold">
+                            Unverified Account
+                        </span>
+                    {% endif %}
+                </div>
+
+                <a href="{{ url_for('user_profile', username=listing.seller_username) }}"
+                   class="flex items-center gap-3.5 group no-underline text-base-content">
+
+                    <div class="w-12 h-12 rounded-2xl overflow-hidden bg-[#15603E] text-white ring-2 ring-[#A3D900]/60 flex items-center justify-center font-display font-extrabold text-base shrink-0 group-hover:scale-105 transition-transform">
+                        {% if listing.seller_avatar_url %}<img src="{{ listing.seller_avatar_url }}" alt="" class="w-full h-full object-cover">{% else %}{{ listing.seller_name|initials }}{% endif %}
+                    </div>
+
+                    <div class="min-w-0 flex-1">
+                        <div class="font-display font-bold text-base truncate group-hover:text-[#15603E] dark:group-hover:text-[#A3D900] transition-colors">
+                            {{ listing.seller_name }}
+                        </div>
+                        <div class="text-xs text-base-content/60 truncate">
+                            @{{ listing.seller_username }}
+                        </div>
+                        {% if listing.seller_university %}
+                            <div class="text-xs text-base-content/60 truncate" title="{{ listing.seller_university }}">{{ listing.seller_university }}</div>
+                        {% endif %}
+                    </div>
+                </a>
+
+                {% if listing.seller_bio %}
+                    <p class="text-sm text-base-content/75 leading-relaxed whitespace-pre-line line-clamp-4" data-seller-bio>{{ listing.seller_bio }}</p>
+                {% endif %}
+
+                <div class="border-t border-base-300 pt-3.5 flex items-center justify-between text-sm">
+                    {% if seller_rating and seller_rating.total_reviews > 0 %}
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-amber-500 text-base leading-none">★</span>
+                            <span class="font-display font-extrabold">{{ seller_rating.avg_rating }}</span>
+                            <span class="text-xs text-base-content/55">/ 5.0</span>
+                        </div>
+                        <span class="text-xs font-medium text-base-content/60">
+                            {{ seller_rating.total_reviews }} review{{ 's' if seller_rating.total_reviews != 1 else '' }}
+                        </span>
+                    {% else %}
+                        <span class="text-xs text-base-content/60">New seller · No reviews yet</span>
+                        <span class="text-xs font-semibold text-[#15603E] dark:text-[#A3D900]">Campus Member</span>
+                    {% endif %}
+                </div>
+
+                <a href="{{ url_for('user_profile', username=listing.seller_username) }}"
+                   class="btn btn-outline btn-sm rounded-xl w-full border-base-300 hover:border-[#A3D900] hover:bg-base-200 hover:text-base-content">
+                    View Seller Profile
+                </a>
+            </section>
+
+        </div>
+    </div>
+</div>
+
+<!-- Fullscreen Image Lightbox Modal -->
+<dialog id="lightboxModal" class="modal">
+    <div class="modal-box max-w-5xl w-11/12 p-3 sm:p-4 rounded-3xl bg-base-100 border border-base-300 shadow-2xl">
+        <div class="flex items-center justify-between pb-3 px-1">
+            <div class="text-xs sm:text-sm font-bold truncate pr-4">
+                {{ listing.title }}
+                {% if images|length > 1 %}
+                    <span class="opacity-55 font-medium ml-1.5">(<span id="lightboxCounter">1</span> of {{ images|length }})</span>
+                {% endif %}
+            </div>
+            <form method="dialog">
+                <button class="btn btn-sm btn-circle btn-ghost" aria-label="Close preview">✕</button>
+            </form>
+        </div>
+
+        <div class="relative bg-base-200 rounded-2xl overflow-hidden flex items-center justify-center" style="height: min(76vh, 680px);">
+            <img id="lightboxImage"
+                 src="{{ images[0].image_url if images else '' }}"
+                 alt="{{ listing.title }}"
+                 class="w-full h-full object-contain" />
+
+            {% if images|length > 1 %}
+                <button type="button"
+                        onclick="stepGallery(-1)"
+                        aria-label="Previous photo"
+                        class="btn btn-circle btn-sm bg-base-100/90 border border-base-300 shadow-md absolute left-3 top-1/2 -translate-y-1/2">
+                    ❮
+                </button>
+                <button type="button"
+                        onclick="stepGallery(1)"
+                        aria-label="Next photo"
+                        class="btn btn-circle btn-sm bg-base-100/90 border border-base-300 shadow-md absolute right-3 top-1/2 -translate-y-1/2">
+                    ❯
+                </button>
+            {% endif %}
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop">
+        <button>close</button>
+    </form>
+</dialog>
+
+<!-- Database-Backed Report Listing Modal -->
+{% if g.user and g.user.is_verified and not is_seller %}
+<dialog id="reportModal" class="modal">
+    <div class="modal-box rounded-3xl bg-base-100 border border-base-300 max-w-md">
+        <h3 class="font-display font-extrabold text-lg">Report this listing</h3>
+        <p class="text-xs text-base-content/65 mt-1">
+            Reports are logged for campus moderation review.
+        </p>
+
+        <form id="reportForm"
+              method="POST"
+              action="{{ url_for('report_listing', listing_id=listing.listing_id) }}"
+              class="mt-4 space-y-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-base-300 hover:border-[#A3D900] cursor-pointer text-sm">
+                <input type="radio" name="report_reason" value="Wrong category" class="radio radio-sm" checked />
+                <span>Incorrect category or misleading tags</span>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-base-300 hover:border-[#A3D900] cursor-pointer text-sm">
+                <input type="radio" name="report_reason" value="Suspicious or spam" class="radio radio-sm" />
+                <span>Spam, duplicate, or suspicious listing</span>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-base-300 hover:border-[#A3D900] cursor-pointer text-sm">
+                <input type="radio" name="report_reason" value="Prohibited item" class="radio radio-sm" />
+                <span>Prohibited or unsafe campus item</span>
+            </label>
+
+            <label class="flex items-center gap-3 p-3 rounded-xl border border-base-300 hover:border-[#A3D900] cursor-pointer text-sm">
+                <input type="radio" name="report_reason" value="Other" class="radio radio-sm" />
+                <span>Other policy concern</span>
+            </label>
+
+            <div class="pt-1">
+                <label for="report_details" class="block text-xs font-semibold text-base-content/70 mb-1.5">
+                    Additional context (optional)
+                </label>
+                <textarea id="report_details"
+                          name="report_details"
+                          rows="2"
+                          maxlength="500"
+                          placeholder="Add brief details for moderators..."
+                          class="textarea textarea-bordered w-full rounded-xl text-sm"></textarea>
+            </div>
+
+            <div class="modal-action mt-5">
+                <button type="button" onclick="document.getElementById('reportModal').close()" class="btn btn-ghost btn-sm rounded-xl">
+                    Cancel
+                </button>
+                <button type="submit" id="reportSubmitBtn" class="btn brand-button btn-sm rounded-xl px-4">
+                    Submit Report
+                </button>
+            </div>
+        </form>
+    </div>
+    <form method="dialog" class="modal-backdrop">
+        <button>close</button>
+    </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const galleryImages = [
+        {% for img in images %}
+            "{{ img.image_url }}"{{ "," if not loop.last else "" }}
+        {% endfor %}
+    ];
+    let currentPhotoIndex = 0;
+
+    function selectGalleryIndex(index) {
+        if (!galleryImages.length) return;
+        currentPhotoIndex = (index + galleryImages.length) % galleryImages.length;
+
+        const nextUrl = galleryImages[currentPhotoIndex];
+        const mainPhoto = document.getElementById("main-photo");
+        const lightboxImage = document.getElementById("lightboxImage");
+        const photoCounter = document.getElementById("photoCounter");
+        const lightboxCounter = document.getElementById("lightboxCounter");
+
+        if (mainPhoto) mainPhoto.src = nextUrl;
+        if (lightboxImage) lightboxImage.src = nextUrl;
+        if (photoCounter) photoCounter.textContent = currentPhotoIndex + 1;
+        if (lightboxCounter) lightboxCounter.textContent = currentPhotoIndex + 1;
+
+        document.querySelectorAll(".gallery-thumb").forEach((thumb, idx) => {
+            const isActive = idx === currentPhotoIndex;
+            thumb.classList.toggle("active", isActive);
+            thumb.setAttribute("aria-pressed", isActive ? "true" : "false");
+        });
+    }
+
+    function stepGallery(delta) {
+        selectGalleryIndex(currentPhotoIndex + delta);
+    }
+
+    document.querySelectorAll(".gallery-thumb").forEach(button => {
+        button.addEventListener("click", () => {
+            const idx = parseInt(button.dataset.index || "0", 10);
+            selectGalleryIndex(idx);
+        });
+    });
+
+    function openLightbox() {
+        if (!galleryImages.length) return;
+        const modal = document.getElementById("lightboxModal");
+        if (modal) modal.showModal();
+    }
+
+    document.addEventListener("keydown", (e) => {
+        if (galleryImages.length <= 1) return;
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+        if (e.key === "ArrowLeft") stepGallery(-1);
+        if (e.key === "ArrowRight") stepGallery(1);
+    });
+
+    // When the browser restores this page from its Back/Forward cache, the
+    // save state may be stale (changed on another page), so reload it.
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+    });
+
+    // Database-Backed Save / Bookmark Toggle via Flask POST Route
+    const saveListingForm = document.getElementById("saveListingForm");
+    if (saveListingForm) {
+        saveListingForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("saveListingBtn");
+            const icon = document.getElementById("saveListingIcon");
+            const label = document.getElementById("saveListingLabel");
+            const actionInput = document.getElementById("saveListingAction");
+
+            if (btn) {
+                if (btn.disabled) return;
+                btn.disabled = true;
+            }
+
+            try {
+                const response = await fetch(saveListingForm.action, {
+                    method: "POST",
+                    headers: { "Accept": "application/json" },
+                    body: new FormData(saveListingForm)
+                });
+
+                if (response.status === 401 || response.status === 403 || !response.ok) {
+                    saveListingForm.submit();
+                    return;
+                }
+
+                const data = await response.json();
+                const saved = Boolean(data.saved);
+
+                if (btn) {
+                    btn.classList.toggle("saved", saved);
+                    btn.setAttribute("aria-pressed", saved ? "true" : "false");
+                }
+                if (icon) icon.setAttribute("fill", saved ? "currentColor" : "none");
+                if (label) label.textContent = saved ? "Saved" : "Save";
+                if (actionInput) actionInput.value = saved ? "unsave" : "save";
+            } catch {
+                saveListingForm.submit();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    // Share Listing URL
+    async function shareListing() {
+        const label = document.getElementById("shareListingLabel");
+        const shareData = {
+            title: "{{ listing.title|e }}",
+            text: "Check out {{ listing.title|e }} on Silk Route",
+            url: window.location.href
+        };
+
+        try {
+            if (navigator.share) {
+                await navigator.share(shareData);
+                return;
+            }
+        } catch (err) {
+            if (err && err.name === "AbortError") return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            if (label) {
+                label.textContent = "Copied!";
+                setTimeout(() => { label.textContent = "Share"; }, 2000);
+            }
+        } catch {
+            if (label) label.textContent = "Copy URL";
+        }
+    }
+
+    // Quick Offer Presets & Form Validation
+    function setOfferPreset(amount, clickedBtn) {
+        const input = document.getElementById("offered_price");
+        const feedback = document.getElementById("offerFeedback");
+        if (input) input.value = amount;
+        if (feedback) feedback.classList.add("hidden");
+
+        document.querySelectorAll(".quick-offer-chip").forEach(chip => {
+            chip.classList.remove("selected");
+        });
+        if (clickedBtn) clickedBtn.classList.add("selected");
+    }
+
+    const offerForm = document.getElementById("offerForm");
+    if (offerForm) {
+        offerForm.addEventListener("submit", (e) => {
+            const input = document.getElementById("offered_price");
+            const feedback = document.getElementById("offerFeedback");
+            const submitBtn = document.getElementById("offerSubmitBtn");
+            const val = parseFloat(input?.value || "");
+
+            if (isNaN(val) || val < 0) {
+                e.preventDefault();
+                if (feedback) {
+                    feedback.textContent = "Please enter a valid offer amount of ₹0 or higher.";
+                    feedback.classList.remove("hidden");
+                }
+                return;
+            }
+
+            const existingPending = Array.from(document.querySelectorAll("[data-pending-price]"))
+                .map(el => el.dataset.pendingPrice)
+                .filter(Boolean);
+
+            if (existingPending.includes(String(Math.round(val)))) {
+                e.preventDefault();
+                if (feedback) {
+                    feedback.textContent = `You already have a pending offer for ₹${Math.round(val)}.`;
+                    feedback.classList.remove("hidden");
+                }
+                return;
+            }
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Sending...";
+            }
+        });
+    }
+
+    // Prevent double-submission on Report Form
+    const reportForm = document.getElementById("reportForm");
+    if (reportForm) {
+        reportForm.addEventListener("submit", () => {
+            const submitBtn = document.getElementById("reportSubmitBtn");
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Submitting...";
+            }
+        });
+    }
+</script>
+{% endblock %}

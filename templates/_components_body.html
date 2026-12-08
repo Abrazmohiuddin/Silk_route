@@ -1,0 +1,378 @@
+{# Batch 6: shared dialogs and behaviour. Included at the end of base.html <body>. #}
+<dialog id="confirmDialog" class="sr-dialog" aria-labelledby="confirmTitle">
+    <div class="sr-dialog-body">
+        <h2 id="confirmTitle" class="font-display font-extrabold text-base">Are you sure?</h2>
+        <p id="confirmText" class="text-sm sr-muted mt-1.5"></p>
+    </div>
+    <div class="sr-dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" data-confirm-cancel>Cancel</button>
+        <button type="button" class="btn btn-error btn-sm rounded-lg" data-confirm-ok>Confirm</button>
+    </div>
+</dialog>
+
+{% if g.user and g.user.is_verified %}
+<dialog id="shareDialog" class="sr-dialog" aria-labelledby="shareTitle" style="width:min(460px, calc(100vw - 24px))">
+    <div class="sr-dialog-body pb-2">
+        <div class="flex items-center justify-between gap-2">
+            <h2 id="shareTitle" class="font-display font-extrabold text-base">Share</h2>
+            <button type="button" class="icon-btn" data-share-close aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <p class="text-xs sr-muted mt-0.5" id="shareSubtitle"></p>
+        <div class="mt-3 text-[11px] font-bold uppercase tracking-wider sr-muted">Send in Silk Route</div>
+        <input type="search" id="shareSearch" placeholder="Search people" autocomplete="off" maxlength="60"
+               class="input input-bordered input-sm w-full rounded-lg mt-1.5" aria-label="Search people to share with">
+        <div id="shareChosen" class="flex flex-wrap gap-1.5 mt-2"></div>
+        <ul id="shareTargets" class="mt-2 max-h-56 overflow-y-auto border border-base-300 rounded-lg divide-rows" aria-label="People"></ul>
+        <textarea id="shareNote" rows="2" maxlength="500" placeholder="Add a message (optional)"
+                  class="textarea textarea-bordered w-full rounded-lg text-sm mt-2" aria-label="Message"></textarea>
+        <p id="shareStatus" class="text-xs mt-1.5 min-h-4" role="status"></p>
+        <div class="mt-2 text-[11px] font-bold uppercase tracking-wider sr-muted">Share outside</div>
+        <div class="flex gap-2 mt-1.5">
+            <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" id="shareNative" hidden>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
+                Share via…
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" id="shareCopy">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                Copy link
+            </button>
+        </div>
+        <p class="text-[11px] sr-muted mt-1.5">Links open only for signed-in students who can already see this post.</p>
+    </div>
+    <div class="sr-dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" data-share-close>Cancel</button>
+        <button type="button" class="btn brand-button btn-sm rounded-lg" id="shareSend" disabled>Send</button>
+    </div>
+</dialog>
+{% endif %}
+
+<script>
+(function () {
+    const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+    const token = tokenMeta ? tokenMeta.content : "";
+
+    // ---- CSRF safety net: every POST form and same-origin fetch carries the token ----
+    function addToken(form) {
+        if ((form.getAttribute("method") || "").toUpperCase() !== "POST") return;
+        if (!token || form.querySelector('input[name="csrf_token"]')) return;
+        const input = document.createElement("input");
+        input.type = "hidden"; input.name = "csrf_token"; input.value = token;
+        form.appendChild(input);
+    }
+    document.querySelectorAll("form").forEach(addToken);
+    document.addEventListener("submit", function (e) { addToken(e.target); }, true);
+    const nativeFetch = window.fetch;
+    if (nativeFetch) {
+        window.fetch = function (input, init) {
+            init = init || {};
+            const method = (init.method || "GET").toUpperCase();
+            const url = typeof input === "string" ? input : input.url;
+            const sameOrigin = !/^https?:/i.test(url) || url.indexOf(location.origin) === 0;
+            if (method !== "GET" && method !== "HEAD" && sameOrigin && token) {
+                const headers = new Headers(init.headers || {});
+                if (!headers.has("X-CSRFToken")) headers.set("X-CSRFToken", token);
+                init.headers = headers;
+                init.credentials = init.credentials || "same-origin";
+            }
+            return nativeFetch(input, init);
+        };
+    }
+
+    // ---- Toast ----
+    window.srToast = function (text) {
+        const el = document.createElement("div");
+        el.className = "sr-toast"; el.setAttribute("role", "status"); el.textContent = text;
+        document.body.appendChild(el);
+        setTimeout(function () { el.remove(); }, 2600);
+    };
+
+    // ---- Confirmation dialog for forms with data-confirm ----
+    const dlg = document.getElementById("confirmDialog");
+    let pendingForm = null;
+    document.addEventListener("submit", function (e) {
+        const form = e.target;
+        if (!form.matches("form[data-confirm]") || form.dataset.confirmed === "1") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!dlg || !dlg.showModal) { if (window.confirm(form.dataset.confirm)) { form.dataset.confirmed = "1"; form.submit(); } return; }
+        pendingForm = form;
+        document.getElementById("confirmTitle").textContent = form.dataset.confirmTitle || "Are you sure?";
+        document.getElementById("confirmText").textContent = form.dataset.confirm;
+        const ok = dlg.querySelector("[data-confirm-ok]");
+        ok.textContent = form.dataset.confirmAction || "Confirm";
+        ok.className = "btn btn-sm rounded-lg " + (form.dataset.confirmStyle === "brand" ? "brand-button" : "btn-error");
+        dlg.showModal();
+        dlg.querySelector("[data-confirm-cancel]").focus();
+    }, true);
+    if (dlg) {
+        dlg.querySelector("[data-confirm-cancel]").addEventListener("click", function () { pendingForm = null; dlg.close(); });
+        dlg.querySelector("[data-confirm-ok]").addEventListener("click", function () {
+            const form = pendingForm; pendingForm = null; dlg.close();
+            if (!form) return;
+            form.dataset.confirmed = "1";
+            addToken(form);
+            if (form.requestSubmit) form.requestSubmit(); else form.submit();
+            setTimeout(function () { delete form.dataset.confirmed; }, 0);
+        });
+    }
+
+    // ---- Dropdown menus: <div class="dd"><button data-dd>…</button><div class="dd-menu" hidden>…</div></div> ----
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest("[data-dd]");
+        document.querySelectorAll(".dd-menu:not([hidden])").forEach(function (m) {
+            if (!btn || m !== btn.parentElement.querySelector(".dd-menu")) {
+                m.hidden = true;
+                const b = m.parentElement.querySelector("[data-dd]"); if (b) b.setAttribute("aria-expanded", "false");
+            }
+        });
+        if (btn) {
+            e.preventDefault();
+            const menu = btn.parentElement.querySelector(".dd-menu");
+            menu.hidden = !menu.hidden;
+            btn.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+        }
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") document.querySelectorAll(".dd-menu:not([hidden])").forEach(function (m) { m.hidden = true; });
+    });
+
+    // ---- Open a <dialog> by id: <button data-open-dialog="reportUser"> ----
+    document.addEventListener("click", function (e) {
+        const b = e.target.closest("[data-open-dialog]");
+        if (!b) return;
+        const d = document.getElementById(b.dataset.openDialog);
+        if (d && d.showModal) { e.preventDefault(); d.showModal(); }
+    });
+    document.addEventListener("click", function (e) {
+        const b = e.target.closest("[data-close-dialog]");
+        if (b) { const d = b.closest("dialog"); if (d) d.close(); }
+    });
+
+    // ---- Follow buttons: <form class="js-follow"> with input follow_action ----
+    document.addEventListener("submit", function (e) {
+        const form = e.target;
+        if (!form.matches("form.js-follow") || !window.fetch) return;
+        e.preventDefault();
+        const btn = form.querySelector("button");
+        const field = form.querySelector('input[name="follow_action"]');
+        btn.disabled = true;
+        fetch(form.action, { method: "POST", headers: { "Accept": "application/json" }, body: new FormData(form) })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+                if (!res.ok) { srToast(res.d.error || "Something went wrong."); return; }
+                const following = res.d.following;
+                field.value = following ? "unfollow" : "follow";
+                btn.textContent = following ? "Following" : "Follow";
+                btn.classList.toggle("brand-button", !following);
+                btn.classList.toggle("btn-following", following);
+                document.querySelectorAll('[data-follower-count="' + form.dataset.user + '"]').forEach(function (el) {
+                    el.textContent = res.d.followers;
+                });
+            })
+            .catch(function () { form.submit(); })
+            .finally(function () { btn.disabled = false; });
+    });
+
+    // ---- Video player: <div class="player paused" data-player><video …></video></div> ----
+    function fmt(t) {
+        if (!isFinite(t) || t < 0) t = 0;
+        const m = Math.floor(t / 60), s = Math.floor(t % 60);
+        return m + ":" + (s < 10 ? "0" : "") + s;
+    }
+    const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+    const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>';
+    const ICON_VOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>';
+    const ICON_MUTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>';
+    const ICON_FULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+    window.srInitPlayers = function (root) {
+        (root || document).querySelectorAll("[data-player]:not([data-ready])").forEach(function (box) {
+            box.dataset.ready = "1";
+            const v = box.querySelector("video");
+            v.controls = false;
+            v.setAttribute("playsinline", "");
+            box.insertAdjacentHTML("beforeend",
+                '<span class="player-big">' + ICON_PLAY + '</span>' +
+                '<div class="player-bar">' +
+                '<button type="button" data-act="play" aria-label="Play">' + ICON_PLAY + '</button>' +
+                '<span class="player-time" data-time>0:00</span>' +
+                '<input type="range" class="player-seek" min="0" max="1000" value="0" step="1" aria-label="Seek">' +
+                '<span class="player-time" data-dur>0:00</span>' +
+                '<button type="button" data-act="mute" aria-label="Mute">' + ICON_VOL + '</button>' +
+                '<input type="range" class="player-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume">' +
+                '<button type="button" data-act="full" aria-label="Full screen">' + ICON_FULL + '</button>' +
+                '</div>');
+            const playBtn = box.querySelector('[data-act="play"]'), muteBtn = box.querySelector('[data-act="mute"]');
+            const seek = box.querySelector(".player-seek"), vol = box.querySelector(".player-vol");
+            const timeEl = box.querySelector("[data-time]"), durEl = box.querySelector("[data-dur]");
+            const knownDur = parseFloat(box.dataset.duration || "0");
+            function duration() { return isFinite(v.duration) && v.duration > 0 ? v.duration : knownDur; }
+            function sync() {
+                box.classList.toggle("paused", v.paused);
+                playBtn.innerHTML = v.paused ? ICON_PLAY : ICON_PAUSE;
+                playBtn.setAttribute("aria-label", v.paused ? "Play" : "Pause");
+                muteBtn.innerHTML = v.muted || v.volume === 0 ? ICON_MUTE : ICON_VOL;
+            }
+            function toggle() { if (v.paused) { v.play().catch(function () {}); } else { v.pause(); } }
+            durEl.textContent = fmt(knownDur);
+            v.addEventListener("click", toggle);
+            playBtn.addEventListener("click", toggle);
+            v.addEventListener("play", sync); v.addEventListener("pause", sync); v.addEventListener("volumechange", sync);
+            v.addEventListener("loadedmetadata", function () { durEl.textContent = fmt(duration()); });
+            v.addEventListener("timeupdate", function () {
+                timeEl.textContent = fmt(v.currentTime);
+                if (duration()) seek.value = Math.round(v.currentTime / duration() * 1000);
+            });
+            seek.addEventListener("input", function () { if (duration()) v.currentTime = seek.value / 1000 * duration(); });
+            muteBtn.addEventListener("click", function () { v.muted = !v.muted; });
+            vol.addEventListener("input", function () { v.volume = parseFloat(vol.value); v.muted = v.volume === 0; });
+            box.querySelector('[data-act="full"]').addEventListener("click", function () {
+                if (document.fullscreenElement) { document.exitFullscreen(); }
+                else if (box.requestFullscreen) { box.requestFullscreen(); }
+                else if (v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); }
+            });
+            box.addEventListener("keydown", function (e) {
+                if (e.key === " " || e.key === "k") { e.preventDefault(); toggle(); }
+                if (e.key === "ArrowRight") v.currentTime = Math.min(duration(), v.currentTime + 5);
+                if (e.key === "ArrowLeft") v.currentTime = Math.max(0, v.currentTime - 5);
+                if (e.key === "m") v.muted = !v.muted;
+            });
+            sync();
+        });
+    };
+
+    // ---- Voice note / audio player: <div class="voice" data-voice data-src="…" data-duration="12.3"> ----
+    window.srInitVoice = function (root) {
+        (root || document).querySelectorAll("[data-voice]:not([data-ready])").forEach(function (box) {
+            box.dataset.ready = "1";
+            const audio = new Audio();
+            audio.preload = "none";
+            audio.src = box.dataset.src;
+            const btn = box.querySelector("button"), fill = box.querySelector(".voice-fill");
+            const track = box.querySelector(".voice-track"), time = box.querySelector(".voice-time");
+            const known = parseFloat(box.dataset.duration || "0");
+            function dur() { return isFinite(audio.duration) && audio.duration > 0 ? audio.duration : known; }
+            time.textContent = fmt(known);
+            btn.addEventListener("click", function () {
+                document.querySelectorAll("[data-voice]").forEach(function (other) {
+                    if (other !== box && other._audio && !other._audio.paused) other._audio.pause();
+                });
+                if (audio.paused) audio.play().catch(function () { srToast("This audio can't be played."); }); else audio.pause();
+            });
+            box._audio = audio;
+            audio.addEventListener("play", function () { btn.innerHTML = ICON_PAUSE; btn.setAttribute("aria-label", "Pause"); });
+            audio.addEventListener("pause", function () { btn.innerHTML = ICON_PLAY; btn.setAttribute("aria-label", "Play"); });
+            audio.addEventListener("ended", function () { fill.style.width = "0%"; time.textContent = fmt(dur()); });
+            audio.addEventListener("timeupdate", function () {
+                if (dur()) fill.style.width = Math.min(100, audio.currentTime / dur() * 100) + "%";
+                time.textContent = fmt(audio.currentTime);
+            });
+            track.addEventListener("click", function (e) {
+                const r = track.getBoundingClientRect();
+                if (dur()) audio.currentTime = (e.clientX - r.left) / r.width * dur();
+            });
+        });
+    };
+
+    document.addEventListener("DOMContentLoaded", function () { srInitPlayers(); srInitVoice(); });
+
+    // ---- Share sheet: <button data-share-post="ID" data-share-url="…" data-share-title="…"> ----
+    const share = document.getElementById("shareDialog");
+    if (share) {
+        const search = document.getElementById("shareSearch"), list = document.getElementById("shareTargets");
+        const chosenBox = document.getElementById("shareChosen"), sendBtn = document.getElementById("shareSend");
+        const note = document.getElementById("shareNote"), status = document.getElementById("shareStatus");
+        const nativeBtn = document.getElementById("shareNative"), copyBtn = document.getElementById("shareCopy");
+        let current = null, chosen = new Map(), timer = null;
+        function esc(t) { const d = document.createElement("div"); d.textContent = t == null ? "" : t; return d.innerHTML; }
+        function initials(n) { return (n || "?").split(/\s+/).slice(0, 2).map(function (p) { return p[0] || ""; }).join("").toUpperCase(); }
+        function avatar(t) {
+            return '<span class="avatar-chip avatar-round w-8 h-8 text-[11px]">' +
+                (t.avatar ? '<img src="' + esc(t.avatar) + '" alt="">' : esc(initials(t.name))) + '</span>';
+        }
+        function renderChosen() {
+            chosenBox.innerHTML = "";
+            chosen.forEach(function (t) {
+                const chip = document.createElement("button");
+                chip.type = "button"; chip.className = "chip active";
+                chip.innerHTML = esc(t.name) + ' <span aria-hidden="true">&times;</span>';
+                chip.setAttribute("aria-label", "Remove " + t.name);
+                chip.addEventListener("click", function () { chosen.delete(t.username); renderChosen(); load(); });
+                chosenBox.appendChild(chip);
+            });
+            sendBtn.disabled = chosen.size === 0;
+            sendBtn.textContent = chosen.size > 1 ? "Send to " + chosen.size : "Send";
+        }
+        function load() {
+            fetch("{{ url_for('share_targets') }}?q=" + encodeURIComponent(search.value.trim()), { headers: { "Accept": "application/json" } })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    list.innerHTML = "";
+                    if (!data.targets.length) {
+                        list.innerHTML = '<li class="sr-empty">' + (search.value.trim() ? "No students found." : "Search for a student to share with.") + "</li>";
+                        return;
+                    }
+                    data.targets.forEach(function (t) {
+                        const li = document.createElement("li");
+                        const on = chosen.has(t.username);
+                        li.innerHTML = '<label class="person cursor-pointer">' + avatar(t) +
+                            '<span class="min-w-0 flex-1"><span class="person-name block truncate">' + esc(t.name) + '</span>' +
+                            '<span class="person-sub block truncate">@' + esc(t.username) + (t.note ? " · " + esc(t.note) : "") + '</span></span>' +
+                            '<input type="checkbox" class="checkbox checkbox-sm"' + (on ? " checked" : "") + '></label>';
+                        li.querySelector("input").addEventListener("change", function (e) {
+                            if (e.target.checked) {
+                                if (chosen.size >= 10) { e.target.checked = false; status.textContent = "You can share with up to 10 people at once."; return; }
+                                chosen.set(t.username, t);
+                            } else { chosen.delete(t.username); }
+                            renderChosen();
+                        });
+                        list.appendChild(li);
+                    });
+                })
+                .catch(function () { list.innerHTML = '<li class="sr-empty">Couldn\'t load people. Check your connection.</li>'; });
+        }
+        search.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(load, 220); });
+        document.addEventListener("click", function (e) {
+            const b = e.target.closest("[data-share-post]");
+            if (!b) return;
+            e.preventDefault();
+            current = { id: b.dataset.sharePost, url: b.dataset.shareUrl, title: b.dataset.shareTitle || "Silk Route" };
+            chosen = new Map(); renderChosen(); note.value = ""; status.textContent = ""; search.value = "";
+            document.getElementById("shareSubtitle").textContent = current.title;
+            nativeBtn.hidden = !navigator.share;
+            load();
+            share.showModal();
+        });
+        share.querySelectorAll("[data-share-close]").forEach(function (b) { b.addEventListener("click", function () { share.close(); }); });
+        copyBtn.addEventListener("click", function () {
+            const done = function () { status.textContent = "Link copied."; };
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(current.url).then(done, function () { window.prompt("Copy this link", current.url); }); }
+            else { window.prompt("Copy this link", current.url); }
+        });
+        nativeBtn.addEventListener("click", function () {
+            navigator.share({ title: current.title, url: current.url }).catch(function () {});
+        });
+        sendBtn.addEventListener("click", function () {
+            const body = new FormData();
+            chosen.forEach(function (t) { body.append("to", t.username); });
+            body.append("note", note.value);
+            sendBtn.disabled = true; status.textContent = "Sending…";
+            fetch("{{ url_for('share_post', post_id=0) }}".replace(/0$/, current.id), { method: "POST", headers: { "Accept": "application/json" }, body: body })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.sent && d.sent.length) {
+                        share.close();
+                        let msg = "Sent to " + d.sent.length + (d.sent.length === 1 ? " person" : " people") + ".";
+                        if (d.skipped && d.skipped.length) msg += " Not sent to " + d.skipped.map(function (u) { return "@" + u; }).join(", ") + " (they can't see this post).";
+                        srToast(msg);
+                    } else {
+                        status.textContent = d.error || "This couldn't be sent.";
+                        sendBtn.disabled = false;
+                    }
+                })
+                .catch(function () { status.textContent = "This couldn't be sent. Check your connection."; sendBtn.disabled = false; });
+        });
+    }
+})();
+</script>

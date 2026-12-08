@@ -1,0 +1,21 @@
+{# One student in a People list. Needs: r (from social.finish_people). Optional: compact (row layout). #}
+{% set _row = compact %}
+<div class="{{ 'person' if _row else 'person-card' }} sr-card">
+    <a href="{{ url_for('user_profile', username=r.user_name) }}" class="avatar-chip avatar-round {{ 'w-10 h-10 text-xs' if _row else 'w-14 h-14 text-sm' }} shrink-0" aria-label="{{ r.full_name }}'s profile">
+        {% if r.avatar_url %}<img src="{{ r.avatar_url }}" alt="">{% else %}{{ r.full_name|initials }}{% endif %}
+    </a>
+    <div class="min-w-0 {{ 'flex-1' if _row else 'w-full' }}">
+        <a href="{{ url_for('user_profile', username=r.user_name) }}" class="person-name hover:underline block truncate">{{ r.full_name }}</a>
+        <div class="person-sub truncate">@{{ r.user_name }}{% if r.university_short %} · {{ r.university_short }}{% endif %}</div>
+        {% if not _row and r.bio %}<p class="text-xs sr-muted mt-1.5 line-clamp-2 cm-body">{{ r.bio }}</p>{% endif %}
+        <div class="person-sub {{ '' if _row else 'mt-1.5' }}">
+            <span data-follower-count="{{ r.user_name }}">{{ r.follower_count }}</span> follower{{ 's' if r.follower_count != 1 else '' }}{% if r.follows_me %} · <span class="tag">Follows you</span>{% endif %}
+        </div>
+    </div>
+    <form method="POST" action="{{ url_for('follow_user', username=r.user_name) }}" class="js-follow {{ '' if _row else 'w-full mt-2' }}" data-user="{{ r.user_name }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <input type="hidden" name="follow_action" value="{{ 'unfollow' if r.i_follow else 'follow' }}">
+        <button type="submit" class="btn btn-sm rounded-lg {{ '' if _row else 'w-full' }} {{ 'btn-following' if r.i_follow else 'brand-button' }}">{{ 'Following' if r.i_follow else ('Follow back' if r.follows_me else 'Follow') }}</button>
+    </form>
+</div>

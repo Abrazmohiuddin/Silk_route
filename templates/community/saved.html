@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Saved posts | Community | Silk Route{% endblock %}
+{% block page_heading %}Community{% endblock %}
+{% block head %}{% include "community/_styles.html" %}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <a href="{{ url_for('community_feed') }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">&larr; Community</a>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">Saved posts</h1>
+        <nav class="seg-tabs" aria-label="Saved">
+            <a href="{{ url_for('saved_listings') }}" class="seg-tab">Listings</a>
+            <a href="{{ url_for('community_saved') }}" class="seg-tab active" aria-current="page">Posts</a>
+        </nav>
+    </div>
+    <p class="text-sm text-base-content/60 mt-0.5">Only you can see what you've saved. Saved listings are under <a href="{{ url_for('saved_listings') }}" class="link link-hover font-semibold">Saved</a>.</p>
+
+    <section class="space-y-3 mt-4">
+        {% for p in posts %}
+            {% include "community/_post_card.html" %}
+        {% else %}
+            <div class="cm-card px-5 py-10 text-center">
+                <div class="font-semibold text-sm">No saved posts</div>
+                <p class="text-sm text-base-content/60 mt-1">Tap Save on a post to keep it here.</p>
+                <a href="{{ url_for('community_feed') }}" class="btn brand-button btn-sm rounded-lg mt-3">Browse Community</a>
+            </div>
+        {% endfor %}
+    </section>
+</div>
+{% include "community/_scripts.html" %}
+{% endblock %}

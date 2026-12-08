@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Silk Route | Campus Marketplace{% endblock %}</title>
+    <meta name="theme-color" content="#15603E">
+
+    <!-- Browser Tab Favicon -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/silk-route-logo-96.png') }}">
+
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="sr-account" content="{{ g.user.user_name if g.user else '' }}">
+
+    <!-- Apply saved theme & desktop sidebar state before first paint.
+         Signed-in users: the theme saved to their account wins and is copied to
+         this browser. Otherwise the browser's own saved choice is used. -->
+    <script>
+        (function () {
+            const accountTheme = {{ (g.user_settings.theme if g.user else none)|tojson }};
+            if (accountTheme) {
+                localStorage.setItem("silk-route-theme", accountTheme);
+            }
+            const pref = accountTheme || localStorage.getItem("silk-route-theme") || "light";
+            const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+            const theme = pref === "system" ? (systemDark ? "dark" : "light") : (pref === "dark" ? "dark" : "light");
+            document.documentElement.setAttribute("data-theme", theme);
+            document.documentElement.setAttribute("data-theme-pref", pref);
+            if (localStorage.getItem("silk-route-sidebar-collapsed") === "1") {
+                document.documentElement.classList.add("sidebar-collapsed");
+            }
+        })();
+    </script>
+
+    <!-- Google Fonts: Plus Jakarta Sans (Display) + Inter (UI) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- DaisyUI 5 + Tailwind CSS 4 -->
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+    <style>
+        :root {
+            --brand: #15603E;
+            --brand-dark: #0F492F;
+            --brand-lime: #A3D900;
+            --brand-lime-hover: #93C400;
+            --brand-ink: #0E1310;
+            --sidebar-width: 248px;
+            --sidebar-collapsed-width: 74px;
+        }
+
+        [data-theme="light"] {
+            --color-base-100: #FFFFFF;
+            --color-base-200: #F4F6F4;
+            --color-base-300: #E2E7E3;
+            --color-base-content: #111714;
+        }
+
+        [data-theme="dark"] {
+            --color-base-100: #111714;
+            --color-base-200: #0A0E0C;
+            --color-base-300: #1E2823;
+            --color-base-content: #EEF3EF;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+        }
+
+        .brand-button {
+            background: var(--brand);
+            color: #FFFFFF;
+            border: 1px solid transparent;
+            font-weight: 600;
+            transition: background 0.16s ease, transform 0.14s ease;
+        }
+
+        .brand-button:hover {
+            background: var(--brand-dark);
+            color: #FFFFFF;
+        }
+
+        [data-theme="dark"] .brand-button {
+            background: var(--brand-lime);
+            color: var(--brand-ink);
+            font-weight: 700;
+        }
+
+        [data-theme="dark"] .brand-button:hover {
+            background: var(--brand-lime-hover);
+            color: var(--brand-ink);
+        }
+
+        .lime-pill {
+            background: var(--brand-lime);
+            color: var(--brand-ink);
+            font-weight: 700;
+        }
+
+        .brand-logo-clean {
+            background: transparent !important;
+            object-fit: contain;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: var(--sidebar-width);
+            position: fixed;
+            inset: 0 auto 0 0;
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--color-base-300);
+            background: var(--color-base-100);
+            padding: 18px 12px;
+            transition: width 0.2s ease, transform 0.22s ease;
+        }
+
+        .main-area {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            transition: margin-left 0.2s ease;
+        }
+
+        .nav-link {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            color: var(--color-base-content);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .nav-link:hover {
+            background: var(--color-base-200);
+        }
+
+        .nav-link.active {
+            background: color-mix(in srgb, var(--brand) 11%, transparent);
+            color: var(--brand);
+            font-weight: 700;
+        }
+
+        .nav-link.active::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 22%;
+            bottom: 22%;
+            width: 3px;
+            border-radius: 0 3px 3px 0;
+            background: var(--brand-lime);
+        }
+
+        [data-theme="dark"] .nav-link.active {
+            background: color-mix(in srgb, var(--brand-lime) 14%, transparent);
+            color: var(--brand-lime);
+        }
+
+        .nav-icon {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            opacity: 0.8;
+        }
+
+        .nav-link:hover .nav-icon,
+        .nav-link.active .nav-icon {
+            opacity: 1;
+        }
+
+        /* Desktop Collapsed Rail Mode */
+        @media (min-width: 1024px) {
+            html.sidebar-collapsed .sidebar {
+                width: var(--sidebar-collapsed-width);
+                padding: 18px 10px;
+            }
+
+            html.sidebar-collapsed .main-area {
+                margin-left: var(--sidebar-collapsed-width);
+            }
+
+            html.sidebar-collapsed .sidebar-label {
+                display: none;
+            }
+
+            html.sidebar-collapsed .sidebar-header-row {
+                flex-direction: column;
+                gap: 10px;
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            html.sidebar-collapsed .nav-link {
+                justify-content: center;
+                padding: 10px;
+            }
+
+            html.sidebar-collapsed .unread-badge-full {
+                display: none;
+            }
+
+            html.sidebar-collapsed .unread-dot-collapsed {
+                display: block;
+            }
+
+            html.sidebar-collapsed .account-card {
+                justify-content: center;
+                padding: 8px;
+            }
+
+            html.sidebar-collapsed #collapseChevron {
+                transform: rotate(180deg);
+            }
+
+            /* Tooltip for collapsed sidebar icons */
+            html.sidebar-collapsed [data-tooltip] {
+                position: relative;
+            }
+
+            html.sidebar-collapsed [data-tooltip]::after {
+                content: attr(data-tooltip);
+                position: absolute;
+                left: calc(100% + 12px);
+                top: 50%;
+                transform: translateY(-50%);
+                background: #111714;
+                color: #EEF3EF;
+                border: 1px solid #2A3630;
+                font-size: 12px;
+                font-weight: 600;
+                line-height: 1;
+                white-space: nowrap;
+                padding: 7px 10px;
+                border-radius: 8px;
+                box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.14s ease;
+                z-index: 60;
+            }
+
+            html.sidebar-collapsed [data-tooltip]:hover::after,
+            html.sidebar-collapsed [data-tooltip]:focus-visible::after {
+                opacity: 1;
+            }
+        }
+
+        /* Account menu */
+        .avatar-chip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            overflow: hidden;
+            border-radius: 9px;
+            background: var(--brand);
+            color: #FFFFFF;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        [data-theme="dark"] .avatar-chip {
+            background: var(--brand-lime);
+            color: var(--brand-ink);
+        }
+
+        .avatar-chip img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .account-trigger {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 7px 8px;
+            border-radius: 11px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--color-base-content);
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .account-trigger:hover,
+        .account-trigger[aria-expanded="true"] {
+            background: var(--color-base-200);
+            border-color: var(--color-base-300);
+        }
+
+        .account-menu {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: calc(100% + 6px);
+            z-index: 50;
+            padding: 6px;
+            border-radius: 12px;
+            border: 1px solid var(--color-base-300);
+            background: var(--color-base-100);
+            box-shadow: 0 14px 32px -14px rgba(10, 14, 12, 0.35);
+        }
+
+        .account-menu[hidden] {
+            display: none;
+        }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 7px 9px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--color-base-content);
+            text-decoration: none;
+            text-align: left;
+            background: transparent;
+            border: 0;
+            cursor: pointer;
+        }
+
+        .menu-item:hover,
+        .menu-item:focus-visible {
+            background: var(--color-base-200);
+            outline: none;
+        }
+
+        .menu-item svg {
+            width: 16px;
+            height: 16px;
+            opacity: 0.75;
+            flex-shrink: 0;
+        }
+
+        .theme-seg {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2px;
+            padding: 2px;
+            border-radius: 8px;
+            background: var(--color-base-200);
+            border: 1px solid var(--color-base-300);
+        }
+
+        .theme-seg button {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 4px 0;
+            border-radius: 6px;
+            color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
+            cursor: pointer;
+        }
+
+        .theme-seg button[aria-pressed="true"] {
+            background: var(--color-base-100);
+            color: var(--color-base-content);
+            box-shadow: 0 1px 2px rgba(10, 14, 12, 0.12);
+        }
+
+        /* Row separators (DaisyUI's colour names aren't available to divide-* in the CDN build) */
+        .divide-rows > :not(:first-child) {
+            border-top: 1px solid var(--color-base-300);
+        }
+
+        @media (min-width: 1024px) {
+            html.sidebar-collapsed .account-trigger[aria-expanded="true"]::after {
+                display: none;
+            }
+
+            html.sidebar-collapsed .account-trigger {
+                justify-content: center;
+                padding: 6px;
+            }
+
+            html.sidebar-collapsed .account-menu {
+                left: calc(100% + 12px);
+                right: auto;
+                bottom: 0;
+                width: 236px;
+            }
+        }
+
+        /* Sticky Topbar */
+        .topbar {
+            min-height: 60px;
+            border-bottom: 1px solid var(--color-base-300);
+            background: var(--color-base-100);
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+
+        .content-area {
+            width: 100%;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px 28px 40px;
+            flex: 1;
+        }
+
+        .mobile-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 14, 12, 0.5);
+            z-index: 35;
+        }
+
+        /* Topbar shortcuts (Batch 5) */
+        .topbar-icon {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            color: inherit;
+            opacity: 0.8;
+        }
+        .topbar-icon:hover { background: var(--color-base-200); opacity: 1; }
+        @media (min-width: 1024px) { .topbar-icon.topbar-mobile-only { display: none; } }
+        .topbar-icon svg { width: 19px; height: 19px; }
+        .topbar-dot {
+            position: absolute; top: 7px; right: 7px;
+            width: 8px; height: 8px; border-radius: 999px;
+            background: var(--brand-lime);
+            border: 2px solid var(--color-base-100);
+        }
+        .topbar-count {
+            position: absolute; top: 2px; right: 0;
+            min-width: 17px; height: 17px; padding: 0 4px;
+            border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center;
+            background: var(--brand-lime); color: var(--brand-ink);
+        }
+
+        @media (max-width: 1023px) {
+            .sidebar {
+                width: var(--sidebar-width);
+                transform: translateX(-100%);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .main-area {
+                margin-left: 0;
+            }
+
+            .mobile-overlay.open {
+                display: block;
+            }
+
+            .content-area {
+                padding: 18px 16px 28px;
+            }
+        }
+    </style>
+
+    {% include "_components.html" %}
+    {% block head %}{% endblock %}
+    <style>
+        .sr-account-switched { position: fixed; z-index: 90; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 10px 12px 10px 16px; border-radius: 14px; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); box-shadow: 0 12px 32px -12px rgba(0,0,0,.35); font-size: 13.5px; font-weight: 600; }
+        .sr-account-switched[hidden] { display: none; }
+    </style>
+</head>
+
+<body class="bg-base-200 text-base-content">
+
+    <div class="mobile-overlay" id="mobileOverlay" onclick="closeSidebar()"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+
+        <!-- Brand & Desktop Collapse Control -->
+        <div class="sidebar-header-row flex items-center justify-between gap-2 px-1.5 mb-6">
+            <a href="{{ url_for('index') }}"
+               data-tooltip="Silk Route"
+               class="flex items-center gap-2.5 min-w-0 no-underline text-base-content">
+                <img
+                    src="{{ url_for('static', filename='images/silk-route-logo-96.png') }}"
+                    alt="Silk Route logo"
+                    class="brand-logo-clean w-10 h-10 shrink-0"
+                />
+
+                <div class="sidebar-label min-w-0">
+                    <div class="font-display text-base font-extrabold tracking-tight leading-tight flex items-center gap-1.5">
+                        <span>Silk Route</span>
+                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#A3D900]"></span>
+                    </div>
+                    <div class="text-[11px] opacity-60 truncate">
+                        Campus marketplace &amp; community
+                    </div>
+                </div>
+            </a>
+
+            <button type="button"
+                    id="sidebarCollapseBtn"
+                    onclick="toggleSidebarCollapse()"
+                    data-tooltip="Expand sidebar"
+                    aria-label="Toggle sidebar width"
+                    class="hidden lg:inline-flex btn btn-ghost btn-xs btn-square rounded-lg opacity-70 hover:opacity-100 shrink-0">
+                <svg id="collapseChevron" class="w-4 h-4 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav class="flex flex-col gap-1 overflow-y-auto flex-1 pr-0.5">
+
+            <!-- DISCOVER -->
+            <div class="sidebar-label text-[10px] font-bold uppercase tracking-widest opacity-45 px-3 mb-1">
+                Discover
+            </div>
+
+            <a href="{{ url_for('index') }}"
+               data-tooltip="Marketplace"
+               title="Marketplace"
+               class="nav-link {{ 'active' if request.endpoint in ['index', 'listing_detail'] else '' }}">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span class="sidebar-label">Marketplace</span>
+            </a>
+
+            <a href="{{ url_for('community_feed') }}"
+               data-tooltip="Community"
+               title="Community"
+               class="nav-link {{ 'active' if (request.endpoint or '').startswith('community') else '' }}">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span class="sidebar-label">Community</span>
+            </a>
+
+            {% if g.user and g.user.is_verified %}
+            <a href="{{ url_for('shorts') }}"
+               data-tooltip="Clips"
+               title="Clips"
+               class="nav-link {{ 'active' if (request.endpoint or '').startswith('short') else '' }}">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+                    <polygon points="10.5 9 14.5 12 10.5 15 10.5 9"></polygon>
+                </svg>
+                <span class="sidebar-label">Clips</span>
+            </a>
+
+            <a href="{{ url_for('people') }}"
+               data-tooltip="People"
+               title="People"
+               class="nav-link {{ 'active' if request.endpoint in ['people', 'follow_list', 'following_list'] else '' }}">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="8" r="4"></circle>
+                    <path d="M3 21v-1a6 6 0 0 1 9.5-4.9"></path>
+                    <circle cx="18" cy="17" r="3"></circle>
+                    <line x1="20.2" y1="19.2" x2="22" y2="21"></line>
+                </svg>
+                <span class="sidebar-label">People</span>
+            </a>
+            {% endif %}
+
+            {% if g.user and g.user.is_verified %}
+                <!-- YOUR SPACE -->
+                <div class="sidebar-label text-[10px] font-bold uppercase tracking-widest opacity-45 px-3 mt-5 mb-1">
+                    Your Space
+                </div>
+
+                <a href="{{ url_for('dashboard') }}"
+                   data-tooltip="Dashboard"
+                   title="Dashboard"
+                   class="nav-link {{ 'active' if request.endpoint in ['dashboard', 'transactions', 'transaction_detail'] else '' }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    </svg>
+                    <span class="sidebar-label">Dashboard</span>
+                </a>
+
+                <a href="{{ url_for('inbox') }}"
+                   data-tooltip="Messages{% if g.unread_count > 0 %} ({{ g.unread_count }}){% endif %}"
+                   title="Messages"
+                   class="nav-link {{ 'active' if request.endpoint in ['inbox', 'chat'] else '' }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span class="sidebar-label">Messages</span>
+                    {% if g.unread_count > 0 %}
+                        <span class="unread-badge-full badge badge-xs border-0 lime-pill ml-auto px-2 py-2">
+                            {{ g.unread_count }}
+                        </span>
+                        <span class="unread-dot-collapsed hidden w-2 h-2 rounded-full bg-[#A3D900] absolute top-2 right-2"></span>
+                    {% endif %}
+                </a>
+
+                <a href="{{ url_for('notifications_center') }}"
+                   data-tooltip="Notifications{% if g.unread_notifications > 0 %} ({{ g.unread_notifications }}){% endif %}"
+                   title="Notifications"
+                   class="nav-link {{ 'active' if request.endpoint == 'notifications_center' else '' }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span class="sidebar-label">Notifications</span>
+                    {% if g.unread_notifications > 0 %}
+                        <span class="unread-badge-full badge badge-xs border-0 lime-pill ml-auto px-2 py-2" data-notif-badge>
+                            {{ g.unread_notifications }}
+                        </span>
+                        <span class="unread-dot-collapsed hidden w-2 h-2 rounded-full bg-[#A3D900] absolute top-2 right-2"></span>
+                    {% endif %}
+                </a>
+
+                <a href="{{ url_for('saved_listings') }}"
+                   data-tooltip="Saved"
+                   title="Saved"
+                   class="nav-link {{ 'active' if request.endpoint in ['saved_listings', 'community_saved'] else '' }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span class="sidebar-label">Saved</span>
+                </a>
+
+                <a href="{{ url_for('new_listing') }}"
+                   data-tooltip="Sell something"
+                   title="Sell something"
+                   class="nav-link {{ 'active' if request.endpoint in ['new_listing', 'community_new_post', 'shorts_new'] else '' }}">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="16"></line>
+                        <line x1="8" y1="12" x2="16" y2="12"></line>
+                    </svg>
+                    <span class="sidebar-label">Sell something</span>
+                </a>
+            {% endif %}
+
+        </nav>
+
+        <!-- ACCOUNT -->
+        {% if g.user and g.user.is_verified %}
+            {% set uni = g.user.university %}
+            <div class="mt-auto border-t border-base-300 pt-3 relative" id="accountArea">
+                <div id="accountMenu" class="account-menu" role="menu" aria-label="Account" hidden>
+                    <div class="flex items-center gap-2.5 px-2 pt-1.5 pb-2.5 mb-1 border-b border-base-300">
+                        <span class="avatar-chip w-9 h-9 text-[13px]">
+                            {% if g.user.avatar_url %}<img src="{{ g.user.avatar_url }}" alt="">{% else %}{{ g.user.full_name|initials }}{% endif %}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="text-[13px] font-semibold truncate">{{ g.user.full_name }}</div>
+                            <div class="text-[11px] opacity-60 truncate">@{{ g.user.user_name }}{% if uni %} · {{ uni.short_name }}{% endif %}</div>
+                        </div>
+                    </div>
+
+                    <a role="menuitem" class="menu-item" href="{{ url_for('user_profile', username=g.user.user_name) }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                        My profile
+                    </a>
+                    <a role="menuitem" class="menu-item" href="{{ url_for('transactions') }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                        Transactions
+                    </a>
+                    <a role="menuitem" class="menu-item" href="{{ url_for('settings') }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        Settings
+                    </a>
+
+                    <div class="px-2 pt-2 pb-1.5">
+                        <div class="text-[11px] font-semibold opacity-55 mb-1">Appearance</div>
+                        <div class="theme-seg" role="group" aria-label="Appearance">
+                            <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+                            <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+                            <button type="button" data-theme-choice="system" aria-pressed="false">System</button>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-base-300 mt-1 pt-1">
+                        <form method="POST" action="{{ url_for('switch_account') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" class="menu-item">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                                Switch account
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ url_for('logout') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" role="menuitem" class="menu-item text-error">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                                Log out
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <button type="button"
+                        id="accountMenuBtn"
+                        class="account-trigger"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                        aria-controls="accountMenu"
+                        data-tooltip="Account"
+                        title="Account">
+                    <span class="avatar-chip w-8 h-8 text-xs">
+                        {% if g.user.avatar_url %}<img src="{{ g.user.avatar_url }}" alt="">{% else %}{{ g.user.full_name|initials }}{% endif %}
+                    </span>
+                    <span class="sidebar-label min-w-0 flex-1">
+                        <span class="block text-[13px] font-semibold truncate leading-tight">{{ g.user.full_name }}</span>
+                        <span class="block text-[11px] opacity-60 truncate leading-tight mt-0.5">{{ uni.short_name if uni else '@' ~ g.user.user_name }}</span>
+                    </span>
+                    <svg class="sidebar-label w-4 h-4 opacity-50 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"></polyline><polyline points="7 9 12 4 17 9"></polyline></svg>
+                </button>
+            </div>
+        {% else %}
+            <div class="mt-auto border-t border-base-300 pt-3.5 space-y-1.5">
+                <button type="button"
+                        id="themeToggleBtn"
+                        onclick="toggleTheme()"
+                        data-tooltip="Toggle theme"
+                        title="Toggle theme"
+                        class="nav-link w-full text-left cursor-pointer">
+                    <svg id="themeIcon" class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <span id="themeLabel" class="sidebar-label">Dark mode</span>
+                </button>
+
+                <div class="space-y-1.5 pt-1">
+                    <a href="{{ url_for('login') }}"
+                       data-tooltip="Log in"
+                       title="Log in"
+                       class="nav-link border border-base-300 justify-center">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                            <polyline points="10 17 15 12 10 7"></polyline>
+                            <line x1="15" y1="12" x2="3" y2="12"></line>
+                        </svg>
+                        <span class="sidebar-label font-semibold">Log in</span>
+                    </a>
+
+                    <a href="{{ url_for('register') }}"
+                       data-tooltip="Join Silk Route"
+                       title="Join Silk Route"
+                       class="btn brand-button btn-sm rounded-lg w-full">
+                        <span class="sidebar-label">Join Silk Route</span>
+                        <span class="hidden lg:inline-block sidebar-collapsed-plus text-base font-bold">+</span>
+                    </a>
+                </div>
+            </div>
+        {% endif %}
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="main-area">
+
+        <!-- Clean Topbar -->
+        <header class="topbar flex items-center justify-between px-4 lg:px-7">
+            <div class="flex items-center gap-3">
+                <button type="button"
+                        onclick="toggleSidebar()"
+                        class="btn btn-ghost btn-square btn-sm lg:hidden"
+                        aria-label="Open navigation">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+
+                <!-- Mobile Brand -->
+                <a href="{{ url_for('index') }}" class="flex items-center gap-2 lg:hidden no-underline text-base-content">
+                    <img src="{{ url_for('static', filename='images/silk-route-logo-96.png') }}" alt="Silk Route" class="brand-logo-clean w-8 h-8">
+                    <span class="font-display font-extrabold text-base tracking-tight">Silk Route</span>
+                </a>
+
+                <!-- Desktop Section Heading -->
+                <div class="hidden lg:flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-[#A3D900]"></span>
+                    <span class="font-display font-bold text-sm tracking-tight opacity-85">
+                        {% block page_heading %}Silk Route{% endblock %}
+                    </span>
+                </div>
+            </div>
+
+            {% if g.user and g.user.is_verified %}
+                {% set search_scope = 'people' if request.endpoint in ['people', 'follow_list', 'following_list'] else ('clips' if (request.endpoint or '').startswith('short') else ('posts' if (request.endpoint or '').startswith('community') else 'listings')) %}
+                <form method="GET" action="{{ url_for('search') }}" class="topbar-search" id="topbarSearch" role="search">
+                    <svg class="w-4 h-4 opacity-55 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <input type="search" name="q" placeholder="Search Silk Route" aria-label="Search" maxlength="80"
+                           value="{{ request.args.get('q', '') if request.endpoint in ['index', 'people', 'community_feed', 'shorts'] else '' }}">
+                    <select name="scope" aria-label="What to search">
+                        <option value="listings" {% if search_scope == 'listings' %}selected{% endif %}>Listings</option>
+                        <option value="posts" {% if search_scope == 'posts' %}selected{% endif %}>Posts</option>
+                        <option value="people" {% if search_scope == 'people' %}selected{% endif %}>People</option>
+                        <option value="clips" {% if search_scope == 'clips' %}selected{% endif %}>Clips</option>
+                    </select>
+                </form>
+                <!-- Compact shortcuts, mainly for phones where the sidebar is hidden -->
+                <div class="flex items-center gap-1">
+                    <button type="button" class="topbar-icon topbar-search-toggle" aria-label="Search" aria-controls="topbarSearch"
+                            onclick="document.getElementById('topbarSearch').classList.toggle('open'); var i=document.querySelector('#topbarSearch input'); if(i) i.focus();">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    </button>
+                    <a href="{{ url_for('inbox') }}" class="topbar-icon topbar-mobile-only" aria-label="Messages{% if g.unread_count > 0 %}, {{ g.unread_count }} unread{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                        {% if g.unread_count > 0 %}<span class="topbar-dot"></span>{% endif %}
+                    </a>
+                    <a href="{{ url_for('notifications_center') }}" class="topbar-icon" aria-label="Notifications{% if g.unread_notifications > 0 %}, {{ g.unread_notifications }} unread{% endif %}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        {% if g.unread_notifications > 0 %}<span class="topbar-count">{{ g.unread_notifications if g.unread_notifications < 100 else '99+' }}</span>{% endif %}
+                    </a>
+                </div>
+            {% endif %}
+
+            {% if not g.user %}
+                <div class="flex items-center gap-2 lg:hidden">
+                    <a href="{{ url_for('login') }}" class="btn btn-ghost btn-xs rounded-lg">Log in</a>
+                    <a href="{{ url_for('register') }}" class="btn brand-button btn-xs rounded-lg">Join</a>
+                </div>
+            {% endif %}
+        </header>
+
+        <!-- Main Workspace -->
+        <main class="content-area">
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="space-y-2.5 mb-5">
+                        {% for category, message in messages %}
+                            <div role="alert"
+                                 class="alert rounded-xl border py-3 {{ 'alert-error border-error/30' if category == 'error' else 'bg-base-100 border-[#A3D900]/60 text-base-content shadow-xs' }}">
+                                {% if category == 'error' %}
+                                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                                    </svg>
+                                {% else %}
+                                    <span class="w-2 h-2 rounded-full bg-[#A3D900] shrink-0"></span>
+                                {% endif %}
+                                <span class="text-sm font-medium">{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="border-t border-base-300 bg-base-100/60 px-6 py-4 text-xs opacity-70">
+            <div class="max-w-[1400px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <img src="{{ url_for('static', filename='images/silk-route-logo-48.png') }}" alt="Silk Route" class="brand-logo-clean w-5 h-5">
+                    <span class="font-semibold">Silk Route</span>
+                    <span>· Campus Marketplace</span>
+                </div>
+                <div>
+                    Verified peer-to-peer student exchange
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <style>
+        .sidebar-collapsed-plus {
+            display: none;
+        }
+        @media (min-width: 1024px) {
+            html.sidebar-collapsed .sidebar-collapsed-plus {
+                display: inline-block;
+            }
+        }
+    </style>
+
+    <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById("sidebar");
+            const overlay = document.getElementById("mobileOverlay");
+            if (sidebar) sidebar.classList.toggle("open");
+            if (overlay) overlay.classList.toggle("open");
+        }
+
+        function closeSidebar() {
+            const sidebar = document.getElementById("sidebar");
+            const overlay = document.getElementById("mobileOverlay");
+            if (sidebar) sidebar.classList.remove("open");
+            if (overlay) overlay.classList.remove("open");
+        }
+
+        function updateCollapseButtonTooltip() {
+            const btn = document.getElementById("sidebarCollapseBtn");
+            if (!btn) return;
+            const collapsed = document.documentElement.classList.contains("sidebar-collapsed");
+            btn.setAttribute("data-tooltip", collapsed ? "Expand sidebar" : "Collapse sidebar");
+            btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        }
+
+        function toggleSidebarCollapse() {
+            const collapsed = document.documentElement.classList.toggle("sidebar-collapsed");
+            localStorage.setItem("silk-route-sidebar-collapsed", collapsed ? "1" : "0");
+            updateCollapseButtonTooltip();
+        }
+
+        // ---- Theme: "light" | "dark" | "system" (preference) -> data-theme (resolved) ----
+        const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+        function resolveTheme(pref) {
+            if (pref === "system") {
+                return darkQuery && darkQuery.matches ? "dark" : "light";
+            }
+            return pref === "dark" ? "dark" : "light";
+        }
+
+        function applyTheme(pref) {
+            const theme = resolveTheme(pref);
+            document.documentElement.setAttribute("data-theme", theme);
+            document.documentElement.setAttribute("data-theme-pref", pref);
+            const dark = theme === "dark";
+
+            // Logged-out sidebar toggle
+            const label = document.getElementById("themeLabel");
+            const icon = document.getElementById("themeIcon");
+            const btn = document.getElementById("themeToggleBtn");
+            const nextLabel = dark ? "Light mode" : "Dark mode";
+            if (label) {
+                label.textContent = nextLabel;
+            }
+            if (btn) {
+                btn.setAttribute("data-tooltip", nextLabel);
+                btn.setAttribute("title", nextLabel);
+            }
+            if (icon) {
+                icon.innerHTML = dark
+                    ? '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>'
+                    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+            }
+
+            // Account menu + Settings page choices
+            document.querySelectorAll("[data-theme-choice]").forEach(function (el) {
+                el.setAttribute("aria-pressed", el.getAttribute("data-theme-choice") === pref ? "true" : "false");
+            });
+            document.querySelectorAll('input[name="theme"]').forEach(function (el) {
+                el.checked = el.value === pref;
+            });
+        }
+
+        function currentThemePref() {
+            return document.documentElement.getAttribute("data-theme-pref") || "light";
+        }
+
+        // Save the choice in this browser, and to the account when signed in.
+        function setThemePreference(pref) {
+            localStorage.setItem("silk-route-theme", pref);
+            applyTheme(pref);
+            const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+            if (!tokenMeta) {
+                return;
+            }
+            const body = new URLSearchParams({ theme: pref });
+            fetch("{{ url_for('settings_appearance') if g.user else '' }}", {
+                method: "POST",
+                headers: { "Accept": "application/json", "X-CSRFToken": tokenMeta.content },
+                body: body,
+                credentials: "same-origin"
+            }).catch(function () { /* the browser copy still applies */ });
+        }
+
+        function toggleTheme() {
+            setThemePreference(resolveTheme(currentThemePref()) === "dark" ? "light" : "dark");
+        }
+
+        if (darkQuery && darkQuery.addEventListener) {
+            darkQuery.addEventListener("change", function () {
+                if (currentThemePref() === "system") {
+                    applyTheme("system");
+                }
+            });
+        }
+
+        document.querySelectorAll("[data-theme-choice]").forEach(function (el) {
+            el.addEventListener("click", function () {
+                setThemePreference(el.getAttribute("data-theme-choice"));
+            });
+        });
+
+        applyTheme(currentThemePref());
+
+        // ---- Account menu ----
+        (function () {
+            const btn = document.getElementById("accountMenuBtn");
+            const menu = document.getElementById("accountMenu");
+            if (!btn || !menu) {
+                return;
+            }
+            function setOpen(open) {
+                menu.hidden = !open;
+                btn.setAttribute("aria-expanded", open ? "true" : "false");
+                if (open) {
+                    const first = menu.querySelector('[role="menuitem"]');
+                    if (first) first.focus();
+                }
+            }
+            btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                setOpen(menu.hidden);
+            });
+            document.addEventListener("click", function (e) {
+                if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) {
+                    setOpen(false);
+                }
+            });
+            document.addEventListener("keydown", function (e) {
+                if (e.key === "Escape" && !menu.hidden) {
+                    setOpen(false);
+                    btn.focus();
+                }
+            });
+        })();
+
+        updateCollapseButtonTooltip();
+    </script>
+
+    {% include "_components_body.html" %}
+    {% block scripts %}{% endblock %}
+
+<!-- 6.1: one browser holds one signed-in account. When another tab signs in as
+     someone else (or signs out), this tab says so instead of acting as the wrong account. -->
+<div id="srAccountSwitched" class="sr-account-switched" role="alert" hidden>
+    <span id="srAccountSwitchedText">You switched accounts in another tab.</span>
+    <button type="button" class="btn btn-sm brand-button rounded-lg" onclick="location.reload()">Reload</button>
+</div>
+<script>
+(function () {
+    const meta = document.querySelector('meta[name="sr-account"]');
+    if (!meta || !window.localStorage) return;
+    const mine = meta.content || "";
+    try { localStorage.setItem("sr-account", mine); } catch (e) { return; }
+    window.addEventListener("storage", function (e) {
+        if (e.key !== "sr-account" || e.newValue === null || e.newValue === mine) return;
+        const bar = document.getElementById("srAccountSwitched");
+        document.getElementById("srAccountSwitchedText").textContent = e.newValue
+            ? "This browser is now signed in as @" + e.newValue + ". Reload before you continue."
+            : "You signed out in another tab. Reload before you continue.";
+        bar.hidden = false;
+        // Don't let this page send anything as an account it no longer is
+        document.querySelectorAll("#composer button[type=submit], #composer textarea, #micBtn").forEach(function (el) { el.disabled = true; });
+    });
+})();
+</script>
+</body>
+</html>

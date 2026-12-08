@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Clips | Silk Route{% endblock %}
+{% block page_heading %}Clips{% endblock %}
+{% block head %}
+{% include "community/_styles.html" %}
+<style>
+    .shorts-wrap { max-width: 520px; margin: 0 auto; }
+    .shorts-scroller { height: calc(100vh - 170px); height: calc(100dvh - 170px); min-height: 460px; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: 16px; -webkit-overflow-scrolling: touch; }
+    .short-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(0,0,0,.72); color: #fff; font-size: 13px; z-index: 1; }
+    .short-error[hidden] { display: none; }
+    .shorts-scroller::-webkit-scrollbar { display: none; }
+    .short { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; gap: 10px; padding-bottom: 10px; }
+    .short-stage { position: relative; flex: 1; height: 100%; border-radius: 16px; overflow: hidden; background: #000; }
+    .short-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .short-tap { position: absolute; inset: 0; background: transparent; cursor: pointer; }
+    .short-paused { position: absolute; inset: 0; margin: auto; width: 58px; height: 58px; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .15s; }
+    .short-paused svg { width: 24px; height: 24px; margin-left: 3px; }
+    .short.is-paused .short-paused { opacity: 1; }
+    .short-sound { position: absolute; top: 10px; right: 10px; padding: 4px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 700; background: rgba(0,0,0,.5); color: #fff; }
+    .short-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.18); pointer-events: none; }
+    .short-progress span { display: block; height: 100%; width: 0; background: var(--brand-lime); }
+    .short-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 14px 14px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.72)); pointer-events: none; }
+    .short-info a, .short-info form, .short-info button { pointer-events: auto; }
+    .short-info a { color: #fff; }
+    .short-rail { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding-bottom: 8px; }
+    .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; padding: 7px 0; border-radius: 12px; font-size: 11px; font-weight: 600; color: color-mix(in srgb, var(--color-base-content) 78%, transparent); background: transparent; border: 0; cursor: pointer; }
+    .rail-btn:hover { background: var(--color-base-200); color: var(--color-base-content); }
+    .rail-btn svg { width: 22px; height: 22px; }
+    .rail-btn[aria-pressed="true"] { color: var(--sr-accent); }
+    .rail-btn[aria-pressed="true"] svg { fill: currentColor; }
+    .rail-btn.like-btn[aria-pressed="true"] { color: #E0245E; }
+    @media (max-width: 640px) {
+        .shorts-scroller { height: calc(100vh - 150px); height: calc(100dvh - 150px); }
+        .short { gap: 0; }
+        .short-rail { position: absolute; right: 4px; bottom: 90px; z-index: 2; }
+        .rail-btn { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+        .rail-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
+        .short-info { padding-right: 64px; }
+    }
+    .comments-sheet { position: fixed; z-index: 60; right: 0; top: 0; bottom: 0; width: min(420px, 100vw); background: var(--color-base-100); border-left: 1px solid var(--color-base-300); overflow-y: auto; box-shadow: -18px 0 40px -24px rgba(0,0,0,.5); }
+    .comments-sheet[hidden] { display: none; }
+    @media (max-width: 640px) { .comments-sheet { top: auto; height: 72vh; width: 100vw; border-left: 0; border-top: 1px solid var(--color-base-300); border-radius: 16px 16px 0 0; } }
+</style>
+{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+{% set labels = {'for_you': 'For You', 'following': 'Following', 'latest': 'Latest'} %}
+<div class="shorts-wrap">
+    <div class="flex items-center justify-between gap-3 mb-3">
+        <nav class="seg-tabs" aria-label="Clips">
+            {% for t in ['for_you', 'following', 'latest'] %}
+                <a href="{{ url_for('shorts', tab=t) }}" class="seg-tab {{ 'active' if tab == t }}" {% if tab == t %}aria-current="page"{% endif %}>{{ labels[t] }}</a>
+            {% endfor %}
+        </nav>
+        <a href="{{ url_for('shorts_new') }}" class="btn brand-button btn-sm rounded-lg">{{ icon('plus', 'w-4 h-4') }} Upload</a>
+    </div>
+
+    {% if items %}
+        <div class="shorts-scroller" id="shortsScroller" data-tab="{{ tab }}" data-next-page="2" data-has-more="{{ '1' if has_more else '0' }}" >
+            {% include "shorts/_items.html" %}
+            <div id="shortsEnd" class="sr-empty" {% if has_more %}hidden{% endif %}><strong>You're all caught up</strong>Check back later, or upload your own Clip.</div>
+        </div>
+        {% if tab == 'for_you' %}
+            <p class="text-[11px] sr-muted mt-2 text-center">For You ranks recent Clips from your campus by likes, comments, saves and shares, newer first, with a boost for people you follow.</p>
+        {% endif %}
+    {% else %}
+        <div class="sr-card sr-empty">
+            {% if tab == 'following' %}
+                <strong>No Clips from people you follow</strong>Follow classmates to see their Clips here.
+                <div class="mt-3"><a href="{{ url_for('people') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Find people</a></div>
+            {% else %}
+                <strong>No Clips yet</strong>Vertical videos up to 60 seconds, from students at your university.
+                <div class="mt-3"><a href="{{ url_for('shorts_new') }}" class="btn brand-button btn-sm rounded-lg">Upload the first Clip</a></div>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+
+<aside id="commentsSheet" class="comments-sheet" hidden aria-label="Comments"></aside>
+{% include "community/_scripts.html" %}
+<script>
+(function () {
+    const scroller = document.getElementById("shortsScroller");
+    if (!scroller) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Data Saver (where the browser reports it): don't autoplay, load a Clip only when tapped.
+    const saveData = !!(navigator.connection && navigator.connection.saveData);
+    const noAutoplay = reduceMotion || saveData;
+    let soundOn = false, loading = false;
+
+    function setSound(on) {
+        soundOn = on;
+        scroller.querySelectorAll(".short-video").forEach(function (v) { v.muted = !on; });
+        scroller.querySelectorAll("[data-short-sound]").forEach(function (b) {
+            b.textContent = on ? "Sound on" : "Sound off";
+            b.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
+        });
+    }
+    function wire(root) {
+        root.querySelectorAll(".short:not([data-wired])").forEach(function (s) {
+            // Never show the same Clip twice (one player per video)
+            if (scroller.querySelectorAll('.short[data-short="' + s.dataset.short + '"]').length > 1) { s.remove(); return; }
+            s.dataset.wired = "1";
+            const v = s.querySelector("video"), bar = s.querySelector(".short-progress span");
+            const err = s.querySelector(".short-error");
+            v.addEventListener("error", function () { if (err) err.hidden = false; s.classList.add("is-paused"); });
+            if (err) err.querySelector("[data-short-retry]").addEventListener("click", function () {
+                err.hidden = true; v.load(); v.play().catch(function () {});
+            });
+            v.muted = !soundOn;
+            s.querySelector("[data-short-toggle]").addEventListener("click", function () {
+                if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
+            });
+            s.querySelector("[data-short-sound]").addEventListener("click", function () { setSound(!soundOn); if (v.paused) v.play().catch(function () {}); });
+            v.addEventListener("play", function () { s.classList.remove("is-paused"); });
+            v.addEventListener("pause", function () { s.classList.add("is-paused"); });
+            v.addEventListener("timeupdate", function () { if (v.duration) bar.style.width = (v.currentTime / v.duration * 100) + "%"; });
+            observer.observe(s);
+        });
+        if (window.srInitPlayers) srInitPlayers(root);
+    }
+    // Play the Clip that is on screen; pause the rest. With reduced motion or Data Saver nothing autoplays.
+    const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+            const v = en.target.querySelector("video");
+            if (en.isIntersecting && en.intersectionRatio > 0.6) {
+                if (v.preload === "none" && !saveData) v.preload = "auto";
+                if (!noAutoplay) v.play().catch(function () { en.target.classList.add("is-paused"); });
+                else en.target.classList.add("is-paused");
+                const last = scroller.querySelectorAll(".short");
+                if (en.target === last[last.length - 2] || en.target === last[last.length - 1]) loadMore();
+            } else if (!v.paused) {
+                v.pause();
+            }
+        });
+    }, { root: scroller, threshold: [0, 0.6, 1] });
+
+    function loadMore() {
+        if (loading || scroller.dataset.hasMore !== "1") return;
+        loading = true;
+        // Send back what is already on the page, so the next page never repeats or skips a Clip
+        const seen = Array.from(scroller.querySelectorAll(".short")).map(function (x) { return x.dataset.short; });
+        const params = new URLSearchParams({ tab: scroller.dataset.tab, seen: seen.slice(-400).join(",") });
+        fetch("{{ url_for('shorts_more') }}?" + params.toString(), { headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                const end = document.getElementById("shortsEnd");
+                const tmp = document.createElement("div"); tmp.innerHTML = d.html;
+                while (tmp.firstChild) scroller.insertBefore(tmp.firstChild, end);
+                scroller.dataset.hasMore = d.has_more ? "1" : "0";
+                end.hidden = d.has_more;
+                wire(scroller);
+            })
+            .catch(function () {})
+            .finally(function () { loading = false; });
+    }
+
+    // Pause when the tab is hidden; resume the visible one when it comes back
+    document.addEventListener("visibilitychange", function () {
+        scroller.querySelectorAll(".short-video").forEach(function (v) {
+            if (document.hidden) { if (!v.paused) { v.dataset.resume = "1"; v.pause(); } }
+            else if (v.dataset.resume === "1") { delete v.dataset.resume; if (!noAutoplay) v.play().catch(function () {}); }
+        });
+    });
+
+    // Keyboard: up/down moves between Clips, space pauses, m toggles sound
+    document.addEventListener("keydown", function (e) {
+        if (e.target.closest("input, textarea, select, dialog, .comments-sheet")) return;
+        const items = Array.from(scroller.querySelectorAll(".short"));
+        const idx = items.findIndex(function (s) { const r = s.getBoundingClientRect(), sr = scroller.getBoundingClientRect(); return Math.abs(r.top - sr.top) < r.height / 2; });
+        if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); if (items[idx + 1]) items[idx + 1].scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); }
+        if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); if (items[idx - 1]) items[idx - 1].scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); }
+        if (e.key === " " && items[idx]) { e.preventDefault(); items[idx].querySelector("[data-short-toggle]").click(); }
+        if (e.key === "m") setSound(!soundOn);
+    });
+
+    // Comments side sheet
+    const sheet = document.getElementById("commentsSheet");
+    let sheetUrl = null;
+    function loadSheet() {
+        return fetch(sheetUrl, { headers: { "Accept": "text/html" } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+            .then(function (html) { sheet.innerHTML = html; sheet.hidden = false; });
+    }
+    document.addEventListener("click", function (e) {
+        const open = e.target.closest("[data-open-comments]");
+        if (open) {
+            e.preventDefault();
+            sheetUrl = open.dataset.openComments;
+            loadSheet().then(function () { const t = sheet.querySelector("textarea"); if (t) t.focus(); })
+                .catch(function () { window.location = open.href; });
+            return;
+        }
+        if (e.target.closest("[data-close-comments]")) { sheet.hidden = true; sheet.innerHTML = ""; }
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !sheet.hidden) { sheet.hidden = true; sheet.innerHTML = ""; } });
+    sheet.addEventListener("submit", function (e) {
+        const form = e.target;
+        if (!form.classList.contains("js-panel-form")) return;
+        e.preventDefault();
+        const btn = form.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+        fetch(form.action, { method: "POST", headers: { "Accept": "application/json" }, body: new FormData(form) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+            .then(function (res) {
+                if (!res.ok) { srToast(res.d.error || "That didn't work. Try again."); if (btn) btn.disabled = false; return; }
+                loadSheet();
+            })
+            .catch(function () { srToast("Check your connection and try again."); if (btn) btn.disabled = false; });
+    });
+
+    wire(scroller);
+})();
+</script>
+{% endblock %}

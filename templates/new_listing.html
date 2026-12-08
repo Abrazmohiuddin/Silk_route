@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Sell an Item | IUST Marketplace{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto card bg-base-100 shadow-sm">
+    <div class="card-body">
+        <h1 class="text-2xl font-bold mb-1">Post a New Listing</h1>
+        <p class="text-sm text-base-content/70 mb-4">
+            List textbooks, electronics, hostel essentials, rentals, or tutoring for IUST students.
+        </p>
+
+        <!-- enctype="multipart/form-data" is required for file uploads -->
+        <form method="POST" enctype="multipart/form-data" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label class="label text-sm font-medium">Title</label>
+                <input type="text" name="title" value="{{ form.get('title', '') }}" required maxlength="100"
+                       placeholder="e.g. Casio fx-991ES Plus Scientific Calculator"
+                       class="input input-bordered w-full" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="label text-sm font-medium">Category</label>
+                    <select name="category_id" required class="select select-bordered w-full">
+                        <option value="">Select category...</option>
+                        {% for cat in categories %}
+                            <option value="{{ cat.category_id }}"
+                                {% if form.get('category_id') == cat.category_id|string %}selected{% endif %}>
+                                {% if cat.parent_category_id %}&nbsp;&nbsp;&mdash; {% endif %}{{ cat.category_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label class="label text-sm font-medium">Price (₹) &mdash; enter 0 for Free</label>
+                    <input type="number" name="price" value="{{ form.get('price', '') }}" required
+                           min="0" step="0.01" placeholder="e.g. 450"
+                           class="input input-bordered w-full" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="label text-sm font-medium">Listing Type</label>
+                    <select name="listing_type" id="listing_type" class="select select-bordered w-full">
+                        {% for t in ['SALE', 'RENTAL', 'SERVICE'] %}
+                            <option value="{{ t }}" {% if form.get('listing_type', 'SALE') == t %}selected{% endif %}>
+                                {{ t }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div id="condition_wrapper">
+                    <label class="label text-sm font-medium">Item Condition</label>
+                    <select name="item_condition" id="item_condition" class="select select-bordered w-full">
+                        {% for cond in ['NEW', 'GOOD', 'FAIR'] %}
+                            <option value="{{ cond }}" {% if form.get('item_condition', 'GOOD') == cond %}selected{% endif %}>
+                                {{ cond }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="label text-sm font-medium">Description</label>
+                <textarea name="description" rows="4" required
+                          placeholder="Mention age, defects, accessories included, and preferred campus meetup spot..."
+                          class="textarea textarea-bordered w-full">{{ form.get('description', '') }}</textarea>
+            </div>
+
+            <div>
+                <label class="label text-sm font-medium">Photos (optional, up to 4 &mdash; first becomes cover)</label>
+                <input type="file" name="images" multiple accept=".png,.jpg,.jpeg,.webp"
+                       class="file-input file-input-bordered w-full" />
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <a href="{{ url_for('index') }}" class="btn btn-ghost">Cancel</a>
+                <button type="submit" class="btn btn-primary">Publish Listing</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const typeSelect = document.getElementById("listing_type");
+    const condWrapper = document.getElementById("condition_wrapper");
+    const condSelect = document.getElementById("item_condition");
+
+    function syncConditionField() {
+        const isService = typeSelect.value === "SERVICE";
+        condSelect.disabled = isService;
+        condWrapper.classList.toggle("opacity-40", isService);
+    }
+    typeSelect.addEventListener("change", syncConditionField);
+    syncConditionField();
+</script>
+{% endblock %}

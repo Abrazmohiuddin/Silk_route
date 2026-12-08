@@ -1,0 +1,55 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import action_form, status_chip %}
+{% block title %}Community{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Community</h1>
+<nav class="seg-tabs mt-3" aria-label="Content type">
+    {% for k, l in [('posts', 'Posts'), ('clips', 'Clips'), ('comments', 'Comments')] %}
+        <a href="{{ url_for('admin.community', kind=k, state=state, q=q or None) }}" class="seg-tab {{ 'active' if kind == k }}">{{ l }}</a>
+    {% endfor %}
+</nav>
+<form method="GET" class="flex flex-wrap gap-2 mt-3 mb-3">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="Words or @username" maxlength="100"
+           class="input input-bordered input-sm rounded-lg w-72" aria-label="Search">
+    <select name="state" class="select select-bordered select-sm rounded-lg" aria-label="Visibility">
+        {% for v, l in [('all', 'Visible and hidden'), ('visible', 'Visible'), ('hidden', 'Hidden')] %}
+            <option value="{{ v }}" {{ 'selected' if state == v }}>{{ l }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-sm brand-button rounded-lg">Search</button>
+</form>
+<div class="adm-card adm-table-wrap">
+    {% if rows %}
+    <table class="adm-table">
+        <thead><tr><th>{{ 'Comment' if kind == 'comments' else ('Clip' if kind == 'clips' else 'Post') }}</th><th>Author</th><th>Status</th><th>Open reports</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+            {% set what = 'comment' if kind == 'comments' else 'post' %}
+            {% set item_id = r.comment_id if kind == 'comments' else r.post_id %}
+            <tr>
+                <td class="max-w-md">
+                    {% if kind == 'comments' %}<div>{{ r.body }}</div><div class="text-xs sr-muted mt-1">on "{{ r.post_title }}"</div>
+                    {% else %}<div class="font-semibold">{{ r.title }}</div>{% if r.body %}<div class="text-xs sr-muted mt-0.5">{{ r.body }}</div>{% endif %}
+                        <div class="text-xs sr-muted mt-1">{{ (r.category or '')|replace('_', ' ')|title }} · {{ r.comments }} comments</div>{% endif %}
+                    <div class="text-xs sr-muted">{{ r.created_at.strftime('%d %b %Y, %H:%M') }}</div>
+                </td>
+                <td><a class="link link-hover" href="{{ url_for('admin.user_detail', user_id=r.author_id) }}">@{{ r.author_username }}</a></td>
+                <td>{{ status_chip('Hidden', 'bad') if r.hidden_at else status_chip('Visible', 'ok') }}</td>
+                <td>{{ r.open_reports or '' }}</td>
+                <td>
+                    {% if r.hidden_at %}
+                        {{ action_form(url_for('admin.content_visibility', what=what, item_id=item_id, action='restore'), 'Restore',
+                           'Students will see it again.', 'Restore this ' ~ what ~ '?', style='brand', next=request.full_path) }}
+                    {% else %}
+                        {{ action_form(url_for('admin.content_visibility', what=what, item_id=item_id, action='hide'), 'Hide',
+                           'Students will no longer see it. Nothing is deleted, and you can restore it.', 'Hide this ' ~ what ~ '?', next=request.full_path) }}
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="p-4 text-sm sr-muted">Nothing matches.</p>{% endif %}
+</div>
+{% endblock %}

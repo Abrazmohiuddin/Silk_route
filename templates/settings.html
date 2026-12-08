@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}Settings | Silk Route{% endblock %}
+{% block page_heading %}Settings{% endblock %}
+
+{% block head %}
+<style>
+    .settings-nav a {
+        display: block;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: color-mix(in srgb, var(--color-base-content) 72%, transparent);
+        text-decoration: none;
+    }
+
+    .settings-nav a:hover {
+        background: var(--color-base-100);
+        color: var(--color-base-content);
+    }
+
+    .settings-section {
+        scroll-margin-top: 76px;
+    }
+
+    .option-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--color-base-300);
+        border-radius: 10px;
+        cursor: pointer;
+    }
+
+    .option-row:has(input:checked) {
+        border-color: #15603E;
+        background: color-mix(in srgb, #15603E 6%, transparent);
+    }
+
+    [data-theme="dark"] .option-row:has(input:checked) {
+        border-color: #A3D900;
+        background: color-mix(in srgb, #A3D900 7%, transparent);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% macro section_head(title, text) %}
+    <div class="px-5 pt-4 pb-3 border-b border-base-300">
+        <h2 class="font-display text-base font-extrabold tracking-tight">{{ title }}</h2>
+        {% if text %}<p class="text-xs text-base-content/60 mt-0.5">{{ text }}</p>{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro field_error(name) %}
+    {% if errors.get(name) %}<p class="text-error text-xs mt-1">{{ errors[name] }}</p>{% endif %}
+{% endmacro %}
+
+<div class="max-w-4xl mx-auto">
+    <h1 class="font-display text-2xl font-extrabold tracking-tight mb-4">Settings</h1>
+
+    <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-5 items-start">
+        <nav class="settings-nav hidden md:block sticky top-20" aria-label="Settings sections">
+            {% for key, label in sections %}
+                <a href="#{{ key }}">{{ label }}</a>
+            {% endfor %}
+        </nav>
+
+        <div class="space-y-4 min-w-0">
+
+            <!-- Account details -->
+            <section id="account" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Account details', 'Your university email is your verified identity and cannot be changed here.') }}
+                <form method="POST" action="{{ url_for('settings_account') }}" class="p-5 space-y-4" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div>
+                            <div class="text-xs font-semibold text-base-content/60">University email</div>
+                            <div class="text-sm mt-1 truncate">{{ g.user.email }}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs font-semibold text-base-content/60">University</div>
+                            <div class="text-sm mt-1">{{ g.user.university.name if g.user.university else 'Not recognised' }}</div>
+                        </div>
+                        <div>
+                            <label for="user_name" class="text-xs font-semibold text-base-content/60">Username</label>
+                            <label class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('user_name') }}">
+                                <span class="opacity-50">@</span>
+                                <input type="text" id="user_name" name="user_name" value="{{ form.user_name }}" maxlength="30" autocomplete="username" required>
+                            </label>
+                            {{ field_error('user_name') }}
+                            <p class="text-[11px] text-base-content/55 mt-1">Changing it also changes your profile link.</p>
+                        </div>
+                        <div>
+                            <label for="phone" class="text-xs font-semibold text-base-content/60">Mobile number</label>
+                            <input type="tel" id="phone" name="phone" value="{{ form.phone }}" maxlength="20" autocomplete="tel"
+                                   class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('phone') }}">
+                            {{ field_error('phone') }}
+                            <p class="text-[11px] text-base-content/55 mt-1">Never shown on your profile.</p>
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="btn brand-button btn-sm rounded-lg">Save details</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Password -->
+            <section id="password" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Change password', 'Changing your password signs you out on your other devices.') }}
+                <form method="POST" action="{{ url_for('settings_password') }}" class="p-5 space-y-3" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="grid sm:grid-cols-3 gap-3">
+                        <div>
+                            <label for="current_password" class="text-xs font-semibold text-base-content/60">Current password</label>
+                            <input type="password" id="current_password" name="current_password" autocomplete="current-password" required
+                                   class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('current_password') }}">
+                        </div>
+                        <div>
+                            <label for="new_password" class="text-xs font-semibold text-base-content/60">New password</label>
+                            <input type="password" id="new_password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required
+                                   class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('new_password') }}">
+                        </div>
+                        <div>
+                            <label for="confirm_password" class="text-xs font-semibold text-base-content/60">Confirm new password</label>
+                            <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required
+                                   class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('new_password') }}">
+                        </div>
+                    </div>
+                    {{ field_error('current_password') }}
+                    {{ field_error('new_password') }}
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-[11px] text-base-content/55">8-128 characters, with at least one letter and one number.
+                            Forgot it? <a href="{{ url_for('forgot_password') }}" class="link link-hover">Reset by email</a> after logging out.</p>
+                        <button type="submit" class="btn brand-button btn-sm rounded-lg">Change password</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Appearance -->
+            <section id="appearance" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Appearance', 'Saved to your account, so it follows you to any device you sign in on.') }}
+                <form method="POST" action="{{ url_for('settings_appearance') }}" class="p-5" id="appearanceForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% set current_theme = settings_values.theme or '' %}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {% for value, label, note in [('light', 'Light', 'Always light'), ('dark', 'Dark', 'Always dark'), ('system', 'System', 'Follows your device')] %}
+                            <label class="option-row">
+                                <input type="radio" name="theme" value="{{ value }}" class="radio radio-sm mt-0.5"
+                                       {% if current_theme == value %}checked{% endif %}>
+                                <span>
+                                    <span class="block text-sm font-semibold">{{ label }}</span>
+                                    <span class="block text-[11px] text-base-content/60">{{ note }}</span>
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                    <noscript>
+                        <div class="flex justify-end mt-3"><button type="submit" class="btn brand-button btn-sm rounded-lg">Save appearance</button></div>
+                    </noscript>
+                </form>
+            </section>
+
+            <!-- Privacy -->
+            <section id="privacy" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Privacy', 'Your email and phone number are never shown on your profile.') }}
+                <div class="p-5 space-y-2">
+                    <div class="text-xs font-semibold text-base-content/60">Who can see your profile</div>
+                    <p class="text-sm">Signed-in, verified students at your university.</p>
+                    <p class="text-[11px] text-base-content/55">
+                        Since Silk Route 6.1, people who are not signed in only see the welcome page, and students from
+                        other universities can't open your profile or listings. Your listings show your name and username as the seller.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Notifications -->
+            <section id="notifications" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Notifications', 'Emails go to ' ~ g.user.email ~ '.') }}
+                <form method="POST" action="{{ url_for('settings_notifications') }}" class="p-5 space-y-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if not mail_available %}
+                        <div role="alert" class="alert alert-warning text-xs py-2">
+                            Email isn't configured on this server yet, so no notification emails are sent right now. Your choices are still saved.
+                        </div>
+                    {% endif %}
+                    <div class="divide-rows border border-base-300 rounded-lg">
+                        {% for column, label, note in [
+                            ('email_offer_received', 'New offers', 'When someone makes an offer on one of your listings'),
+                            ('email_offer_decided', 'Offer accepted or declined', 'When a seller accepts or declines your offer'),
+                            ('email_new_message', 'New messages', 'One email per conversation until you read it, not one per message')
+                        ] %}
+                            <label class="flex items-center justify-between gap-3 px-3.5 py-3 cursor-pointer">
+                                <span>
+                                    <span class="block text-sm font-semibold">{{ label }}</span>
+                                    <span class="block text-[11px] text-base-content/60">{{ note }}</span>
+                                </span>
+                                <input type="checkbox" name="{{ column }}" value="1" class="toggle toggle-sm toggle-success"
+                                       {% if settings_values[column] %}checked{% endif %}>
+                            </label>
+                        {% endfor %}
+                        <div class="flex items-center justify-between gap-3 px-3.5 py-3">
+                            <span>
+                                <span class="block text-sm font-semibold">Account security</span>
+                                <span class="block text-[11px] text-base-content/60">Verification and password-reset codes. Always on.</span>
+                            </span>
+                            <input type="checkbox" checked disabled class="toggle toggle-sm" aria-label="Account security emails are always on">
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-base-content/60">
+                        These switches control email only. Offers, messages, comments, replies and likes always appear in your
+                        <a href="{{ url_for('notifications_center') }}" class="link link-hover font-semibold">notification center</a>.
+                        Community activity never sends email.
+                    </p>
+                    <div class="flex justify-end">
+                        <button type="submit" class="btn brand-button btn-sm rounded-lg">Save notifications</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Blocked accounts (Batch 6) -->
+            <section id="blocked" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head("Blocked accounts", "Blocked students can't message you, follow you, or see your posts, profile or listings. They aren't told.") }}
+                <div class="p-5">
+                    {% if blocked_accounts %}
+                        <ul class="divide-rows border border-base-300 rounded-lg">
+                            {% for b in blocked_accounts %}
+                                <li class="flex items-center gap-3 px-3.5 py-2.5">
+                                    <span class="avatar-chip w-8 h-8 text-xs">{% if b.avatar_url %}<img src="{{ b.avatar_url }}" alt="">{% else %}{{ b.full_name|initials }}{% endif %}</span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-sm font-semibold truncate">{{ b.full_name }}</span>
+                                        <span class="block text-[11px] text-base-content/60">@{{ b.user_name }} · blocked {{ b.created_at|relative_time }}</span>
+                                    </span>
+                                    <form method="POST" action="{{ url_for('unblock_user', username=b.user_name) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="next" value="{{ url_for('settings') }}#blocked">
+                                        <button type="submit" class="btn btn-ghost btn-xs rounded-lg border border-base-300">Unblock</button>
+                                    </form>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-sm text-base-content/60">You haven't blocked anyone. You can block a student from their profile or from a chat.</p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Account management -->
+            <section id="manage" class="settings-section bg-base-100 border border-base-300 rounded-xl">
+                {{ section_head('Account management', '') }}
+                <div class="divide-rows">
+                    <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold">Log out of other devices</div>
+                            <div class="text-xs text-base-content/60">Signs out every other browser where you're logged in. This one stays signed in.</div>
+                        </div>
+                        <form method="POST" action="{{ url_for('settings_logout_others') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Log out others</button>
+                        </form>
+                    </div>
+
+                    <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div class="text-sm font-semibold">Switch account</div>
+                            <div class="text-xs text-base-content/60">Logs you out here and opens the login page.</div>
+                        </div>
+                        <form method="POST" action="{{ url_for('switch_account') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Switch account</button>
+                        </form>
+                    </div>
+
+                    <details class="px-5 py-4 group" {% if errors.get('deactivate') %}open{% endif %}>
+                        <summary class="flex flex-wrap items-center justify-between gap-3 cursor-pointer list-none">
+                            <div>
+                                <div class="text-sm font-semibold text-error">Deactivate account</div>
+                                <div class="text-xs text-base-content/60">Hide your profile and listings. Log in again any time to reactivate.</div>
+                            </div>
+                            <span class="btn btn-ghost btn-sm rounded-lg border border-error/40 text-error">Deactivate…</span>
+                        </summary>
+                        <form method="POST" action="{{ url_for('settings_deactivate') }}" class="mt-4 space-y-3 text-sm">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <ul class="list-disc pl-5 text-xs text-base-content/70 space-y-1">
+                                <li>Your profile and listings are hidden from other students. Nothing is deleted, and listing statuses don't change.</li>
+                                <li>Your pending offers on other students' listings are withdrawn.</li>
+                                <li>Your messages, reviews and order history are kept. Other students can still read past conversations with you.</li>
+                                <li>You can't deactivate while you have an order in progress or an accepted offer.</li>
+                                <li>You're logged out everywhere. Log in with your password to reactivate.</li>
+                            </ul>
+                            <div class="grid sm:grid-cols-2 gap-3 items-end">
+                                <div>
+                                    <label for="deactivate_password" class="text-xs font-semibold text-base-content/60">Your password</label>
+                                    <input type="password" id="deactivate_password" name="password" autocomplete="current-password" required
+                                           class="input input-bordered input-sm w-full mt-1 {{ 'input-error' if errors.get('deactivate') }}">
+                                </div>
+                                <label class="flex items-center gap-2 text-xs cursor-pointer pb-1.5">
+                                    <input type="checkbox" name="confirm" value="1" class="checkbox checkbox-xs"> I understand what happens
+                                </label>
+                            </div>
+                            {{ field_error('deactivate') }}
+                            <div class="flex justify-end">
+                                <button type="submit" class="btn btn-error btn-sm rounded-lg">Deactivate my account</button>
+                            </div>
+                        </form>
+                    </details>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Appearance applies and saves immediately (same path as the account menu).
+    document.querySelectorAll('#appearanceForm input[name="theme"]').forEach(function (el) {
+        el.addEventListener("change", function () {
+            if (el.checked) setThemePreference(el.value);
+        });
+    });
+</script>
+{% endblock %}

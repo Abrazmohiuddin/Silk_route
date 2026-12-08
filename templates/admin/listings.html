@@ -1,0 +1,47 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import action_form, listing_state %}
+{% block title %}Listings{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Listings</h1>
+<form method="GET" class="flex flex-wrap gap-2 mt-3 mb-3">
+    <input type="search" name="q" value="{{ q }}" placeholder="Title or seller" maxlength="100"
+           class="input input-bordered input-sm rounded-lg w-72" aria-label="Search listings">
+    <select name="status" class="select select-bordered select-sm rounded-lg" aria-label="Status">
+        <option value="">Any status</option>
+        {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s|title }}</option>{% endfor %}
+        <option value="ADMIN_REMOVED" {{ 'selected' if status == 'ADMIN_REMOVED' }}>Removed by admin</option>
+    </select>
+    <button class="btn btn-sm brand-button rounded-lg">Search</button>
+</form>
+<div class="adm-card adm-table-wrap">
+    {% if rows %}
+    <table class="adm-table">
+        <thead><tr><th>Listing</th><th>Seller</th><th>Price</th><th>Status</th><th>Open reports</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for l in rows %}
+            <tr>
+                <td><a class="font-semibold link link-hover" href="{{ url_for('listing_detail', listing_id=l.listing_id) }}" target="_blank" rel="noopener">{{ l.title }}</a>
+                    <div class="sr-muted text-xs">#{{ l.listing_id }} · {{ l.listing_type|title }} · {{ l.created_at.strftime('%d %b %Y') }}</div></td>
+                <td><a class="link link-hover" href="{{ url_for('admin.user_detail', user_id=l.seller_id) }}">{{ l.seller_name }}</a>
+                    <div class="sr-muted text-xs">@{{ l.seller_username }}{% if not l.seller_active %} · inactive{% endif %}</div></td>
+                <td class="whitespace-nowrap">₹{{ '{:,.0f}'.format(l.price) }}</td>
+                <td>{{ listing_state(l.status) }}{% if l.removed_by_admin_at %}<div class="text-xs sr-muted mt-1">by admin, was {{ (l.removed_prev_status or '')|title }}</div>{% endif %}</td>
+                <td>{{ l.open_reports or '' }}</td>
+                <td>
+                    {% if l.status == 'REMOVED' and l.removed_by_admin_at %}
+                        {{ action_form(url_for('admin.listing_restore', listing_id=l.listing_id), 'Restore',
+                           'The listing goes back to "' ~ (l.removed_prev_status or 'AVAILABLE')|title ~ '".', 'Restore this listing?', style='brand', next=request.full_path) }}
+                    {% elif l.status in ('AVAILABLE', 'EXPIRED', 'SOLD', 'RENTED') %}
+                        {{ action_form(url_for('admin.listing_remove', listing_id=l.listing_id), 'Remove',
+                           'Students will no longer see this listing. You can restore it later.', 'Remove "' ~ l.title ~ '"?', next=request.full_path) }}
+                    {% elif l.status == 'RESERVED' %}<span class="text-xs sr-muted">Transaction in progress</span>
+                    {% else %}<span class="text-xs sr-muted">Removed by seller</span>{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="p-4 text-sm sr-muted">No listings match.</p>{% endif %}
+</div>
+<p class="text-xs sr-muted mt-2">Opening a listing title shows the student page. As admin you aren't signed in as a student, so it asks you to log in; the details are here and on the seller's page.</p>
+{% endblock %}

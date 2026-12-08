@@ -1,0 +1,76 @@
+{# Like / save buttons work as plain forms; with JavaScript they update in place. #}
+<script>
+    (function () {
+        const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+        // Delegated, so Clips loaded later and the comments panel work too
+        document.addEventListener("submit", function (event) {
+            const form = event.target;
+            if (!form.matches || !form.matches("form.js-toggle")) return;
+            if (!tokenMeta || !window.fetch) return;
+            event.preventDefault();
+            const button = form.querySelector("button");
+            const field = form.querySelector("input[data-toggle-field]");
+            const pressed = button.getAttribute("aria-pressed") === "true";
+            button.disabled = true;
+            fetch(form.action, {
+                method: "POST",
+                headers: { "Accept": "application/json", "X-CSRFToken": tokenMeta.content },
+                body: new FormData(form),
+                credentials: "same-origin"
+            }).then(function (r) {
+                if (!r.ok) throw new Error(r.status);
+                return r.json();
+            }).then(function (data) {
+                const nowOn = !pressed;
+                button.setAttribute("aria-pressed", nowOn ? "true" : "false");
+                field.value = nowOn ? field.dataset.off : field.dataset.on;
+                const label = button.querySelector("[data-label]");
+                if (label) label.textContent = nowOn ? label.dataset.onText : label.dataset.offText;
+                const count = button.querySelector("[data-count]");
+                if (count && typeof data.count === "number") count.textContent = data.count;
+            }).catch(function () {
+                form.submit();
+            }).finally(function () {
+                button.disabled = false;
+            });
+        });
+    })();
+</script>
+
+{# Batch 6: one shared report dialog for posts, Clips and comments.
+   Open with <button data-report-content="post|comment" data-report-id="ID">. #}
+<dialog id="contentReportDialog" class="sr-dialog" aria-labelledby="contentReportTitle">
+    <form method="POST" action="{{ url_for('community_report') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="target_type" value="post">
+        <input type="hidden" name="target_id" value="">
+        <div class="sr-dialog-body space-y-3">
+            <div>
+                <h2 id="contentReportTitle" class="font-display font-extrabold text-base">Report this post</h2>
+                <p class="text-xs sr-muted mt-1">Moderators review every report. The author isn't told who reported it.</p>
+            </div>
+            <select name="reason" required class="select select-bordered select-sm w-full" aria-label="Reason">
+                <option value="" disabled selected>Choose a reason</option>
+                {% for code, label in content_report_reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+            <textarea name="details" maxlength="{{ community_limits.REPORT_DETAILS_MAX }}" rows="3"
+                      placeholder="Details (optional)" class="textarea textarea-bordered textarea-sm w-full"></textarea>
+        </div>
+        <div class="sr-dialog-actions">
+            <button type="button" class="btn btn-ghost btn-sm rounded-lg border border-base-300" data-close-dialog>Cancel</button>
+            <button type="submit" class="btn btn-sm rounded-lg brand-button">Send report</button>
+        </div>
+    </form>
+</dialog>
+<script>
+    document.addEventListener("click", function (e) {
+        const b = e.target.closest("[data-report-content]");
+        if (!b) return;
+        const dlg = document.getElementById("contentReportDialog");
+        const kind = b.dataset.reportContent;
+        dlg.querySelector('[name="target_type"]').value = kind;
+        dlg.querySelector('[name="target_id"]').value = b.dataset.reportId;
+        dlg.querySelector("#contentReportTitle").textContent = "Report this " + (b.dataset.reportLabel || kind);
+        dlg.showModal();
+    });
+</script>

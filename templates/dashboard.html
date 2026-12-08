@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | Silk Route{% endblock %}
+{% block page_heading %}Dashboard{% endblock %}
+{% block head %}
+{% include "community/_styles.html" %}
+<style>
+    .stat-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 640px) { .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .stat { display: block; padding: 11px 13px; border-radius: 11px; border: 1px solid var(--color-base-300); background: var(--color-base-100); color: inherit; text-decoration: none; }
+    a.stat:hover { border-color: color-mix(in srgb, var(--sr-accent) 55%, transparent); }
+    .stat-num { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 800; font-size: 20px; line-height: 1.1; }
+    .stat-label { font-size: 12px; color: var(--sr-muted); margin-top: 2px; }
+    .dash-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 1024px) { .dash-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); } }
+    .row-list > * + * { border-top: 1px solid var(--color-base-300); }
+    .row-item { display: flex; align-items: center; gap: 11px; padding: 10px 14px; min-width: 0; }
+    .row-thumb { width: 46px; height: 46px; border-radius: 9px; object-fit: cover; background: var(--color-base-200); flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--sr-muted); }
+    .shortcut { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--color-base-300); background: var(--color-base-100); font-size: 13.5px; font-weight: 600; color: inherit; text-decoration: none; }
+    .shortcut:hover { border-color: color-mix(in srgb, var(--sr-accent) 55%, transparent); }
+    .shortcut svg { width: 18px; height: 18px; color: var(--sr-accent); flex-shrink: 0; }
+    .price-accent { color: #15603E; font-weight: 800; }
+    [data-theme="dark"] .price-accent { color: #A3D900; }
+</style>
+{% endblock %}
+
+{% from "_icons.html" import icon %}
+{% macro price(v) %}{% if v == 0 %}Free{% else %}₹{{ "{:,.0f}".format(v) }}{% endif %}{% endmacro %}
+{% macro status_pill(s) -%}
+    {%- set cls = {'AVAILABLE': 'sr-status-ok', 'PENDING': 'sr-status-wait', 'RESERVED': 'sr-status-wait', 'IN_PROGRESS': 'sr-status-wait', 'ACCEPTED': 'sr-status-ok', 'COMPLETED': 'sr-status-done', 'SOLD': 'sr-status-done', 'RENTED': 'sr-status-done', 'EXPIRED': 'sr-status-bad', 'REMOVED': 'sr-status-done', 'REJECTED': 'sr-status-bad', 'CANCELLED': 'sr-status-bad', 'WITHDRAWN': 'sr-status-done'} -%}
+    {%- set label = {'IN_PROGRESS': 'In progress'} -%}
+    <span class="sr-status {{ cls.get(s, 'sr-status-done') }}">{{ label.get(s, s|capitalize) }}</span>
+{%- endmacro %}
+{% macro thumb(url) %}<span class="row-thumb">{% if url %}<img src="{{ url }}" alt="" class="row-thumb" loading="lazy">{% else %}{{ icon('image', 'w-5 h-5') }}{% endif %}</span>{% endmacro %}
+
+{% block content %}
+{% from "_notification_text.html" import notification_text %}
+{% set here = request.full_path %}
+<div class="max-w-6xl mx-auto">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">Hi, {{ g.user.full_name.split(' ')[0] }}</h1>
+            <p class="text-sm sr-muted mt-0.5">Your listings, offers, transactions and community activity in one place.</p>
+        </div>
+        <nav class="seg-tabs" aria-label="Dashboard sections">
+            {% for key, label in [('overview', 'Overview'), ('marketplace', 'Marketplace'), ('community', 'Community')] %}
+                <a href="{{ url_for('dashboard', tab=(key if key != 'overview' else none)) }}" class="seg-tab {{ 'active' if tab == key }}" {% if tab == key %}aria-current="page"{% endif %}>
+                    {{ label }}{% if key == 'marketplace' and counts.offers_in %} <span class="seg-count">{{ counts.offers_in }}</span>{% endif %}
+                </a>
+            {% endfor %}
+        </nav>
+    </div>
+
+{# ================= OVERVIEW ================= #}
+{% if reviews_to_write %}
+    <section class="sr-card mt-4 p-4" aria-labelledby="toReviewTitle">
+        <h2 id="toReviewTitle" class="sr-section-title">Waiting for your review</h2>
+        <p class="text-xs sr-muted">These transactions are complete. A review is a star rating plus a few words, shown on their profile.</p>
+        <ul class="mt-2 space-y-1.5">
+            {% for t in reviews_to_write %}
+                <li class="flex items-center gap-3 text-sm">
+                    <span class="avatar-chip avatar-round w-8 h-8 text-[11px] shrink-0">{% if t.other_avatar_url %}<img src="{{ t.other_avatar_url }}" alt="">{% else %}{{ t.other_name|initials }}{% endif %}</span>
+                    <span class="min-w-0 flex-1 truncate"><strong>{{ t.other_name }}</strong> <span class="sr-muted">@{{ t.other_username }} · {{ t.other_role|title }} · {{ t.listing_title }}</span></span>
+                    <a href="{{ url_for('transaction_detail', order_id=t.order_id) }}#reviewTitle" class="btn btn-xs brand-button rounded-md shrink-0">Review</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+
+{% if tab == 'overview' %}
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-5">
+        <a href="{{ url_for('new_listing') }}" class="shortcut">{{ icon('tag') }} Create a listing</a>
+        <a href="{{ url_for('community_new_post') }}" class="shortcut">{{ icon('edit') }} Write a post</a>
+        <a href="{{ url_for('shorts_new') }}" class="shortcut">{{ icon('video') }} Upload a Clip</a>
+        <a href="{{ url_for('people') }}" class="shortcut">{{ icon('users') }} Discover people</a>
+    </div>
+
+    <div class="stat-row mt-3">
+        <a href="{{ url_for('dashboard', tab='marketplace') }}" class="stat"><div class="stat-num">{{ listing_counts.available }}</div><div class="stat-label">Active listings{% if listing_counts.reserved %} · {{ listing_counts.reserved }} reserved{% endif %}</div></a>
+        <a href="{{ url_for('dashboard', tab='marketplace') }}#offers" class="stat"><div class="stat-num">{{ counts.offers_in }}</div><div class="stat-label">Offers waiting for you</div></a>
+        <a href="{{ url_for('transactions') }}" class="stat"><div class="stat-num">{{ counts.orders_open }}</div><div class="stat-label">Open transactions</div></a>
+        <a href="{{ url_for('follow_list', username=g.user.user_name) }}" class="stat"><div class="stat-num">{{ follow.followers }}</div><div class="stat-label">Followers · {{ follow.following }} following</div></a>
+    </div>
+
+    <div class="dash-grid mt-4">
+        <div class="space-y-4 min-w-0">
+            <section class="sr-card" aria-labelledby="openOrdersTitle">
+                <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                    <h2 id="openOrdersTitle" class="sr-section-title">Transactions in progress</h2>
+                    <a href="{{ url_for('transactions') }}" class="sr-link text-sm">All transactions</a>
+                </div>
+                <div class="row-list">
+                    {% for o in open_orders %}
+                        {% set mine_done = (o.seller_confirmed_at if o.role == 'seller' else o.buyer_confirmed_at) %}
+                        <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="row-item no-underline text-base-content hover:bg-base-200">
+                            {{ thumb(o.listing_image_url) }}
+                            <span class="min-w-0 flex-1">
+                                <span class="block font-semibold text-sm truncate">{{ o.listing_title }}</span>
+                                <span class="block text-xs sr-muted truncate">{{ 'Selling to' if o.role == 'seller' else 'Buying from' }} @{{ o.buyer_username if o.role == 'seller' else o.seller_username }} · {{ price(o.offered_price) }}</span>
+                            </span>
+                            {% if mine_done %}<span class="sr-status sr-status-wait">Waiting for them</span>{% else %}<span class="sr-status sr-status-ok">Your turn</span>{% endif %}
+                        </a>
+                    {% else %}
+                        <div class="sr-empty">No open transactions. When you accept an offer, or yours is accepted, it shows here.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="sr-card" aria-labelledby="activityTitle">
+                <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                    <h2 id="activityTitle" class="sr-section-title">Marketplace activity</h2>
+                    <a href="{{ url_for('dashboard', tab='marketplace') }}" class="sr-link text-sm">Manage</a>
+                </div>
+                <div class="row-list">
+                    {% for a in activity %}
+                        <div class="row-item text-sm">
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate">
+                                    {% if a.what == 'offer' %}
+                                        {% if a.direction == 'sent' %}You offered {{ price(a.amount) }} to @{{ a.other_username }}{% else %}@{{ a.other_username }} offered {{ price(a.amount) }}{% endif %}
+                                        on <a href="{{ url_for('listing_detail', listing_id=a.listing_id) }}" class="font-semibold hover:underline">{{ a.listing_title }}</a>
+                                    {% else %}
+                                        <a href="{{ url_for('transaction_detail', order_id=a.order_id) }}" class="font-semibold hover:underline">{{ a.listing_title }}</a>:
+                                        {{ {'SELLER_CONFIRMED': 'seller confirmed handover', 'BUYER_CONFIRMED': 'buyer confirmed receipt', 'COMPLETED': 'completed', 'CANCELLED': 'cancelled', 'RETURNED': 'rental returned'}.get(a.detail, a.detail|lower|replace('_', ' ')) }}
+                                    {% endif %}
+                                </span>
+                                <span class="block text-[11px] sr-muted">{{ a.at|relative_time }}</span>
+                            </span>
+                            {% if a.what == 'offer' %}{{ status_pill(a.detail) }}{% endif %}
+                        </div>
+                    {% else %}
+                        <div class="sr-empty">No offers or transactions yet.</div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-4 min-w-0">
+            <section class="sr-card" aria-labelledby="msgTitle">
+                <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                    <h2 id="msgTitle" class="sr-section-title">Messages</h2>
+                    <a href="{{ url_for('inbox') }}" class="sr-link text-sm">Open</a>
+                </div>
+                <div class="row-list">
+                    {% for c in conversations %}
+                        <a href="{{ url_for('chat', conversation_id=c.conversation_id) }}" class="row-item no-underline text-base-content hover:bg-base-200">
+                            <span class="avatar-chip avatar-round w-9 h-9 text-xs shrink-0">{% if c.other_avatar_url and c.other_is_active %}<img src="{{ c.other_avatar_url }}" alt="">{% else %}{{ c.other_name|initials }}{% endif %}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-center gap-2"><span class="text-sm truncate {{ 'font-bold' if c.unread_count else 'font-semibold' }}">{{ c.other_name }}</span><span class="ml-auto text-[11px] sr-muted shrink-0">{{ (c.last_message_at or c.created_at)|compact_time }}</span></span>
+                                <span class="block text-xs sr-muted truncate">{% if c.last_message %}{% if c.last_sender_id == g.user.user_id %}You: {% endif %}{{ c.last_message[:80] }}{% else %}No messages yet{% endif %}</span>
+                            </span>
+                            {% if c.unread_count %}<span class="seg-count">{{ c.unread_count }}</span>{% endif %}
+                        </a>
+                    {% else %}
+                        <div class="sr-empty">No conversations yet.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="sr-card" aria-labelledby="ntTitle">
+                <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                    <h2 id="ntTitle" class="sr-section-title">Notifications</h2>
+                    <a href="{{ url_for('notifications_center') }}" class="sr-link text-sm">See all</a>
+                </div>
+                <div class="row-list">
+                    {% for n in notifications %}
+                        <form method="POST" action="{{ url_for('notification_open', notification_id=n.notification_id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="row-item w-full text-left hover:bg-base-200 {{ '' if n.is_read else 'font-medium' }}">
+                                <span class="avatar-chip avatar-round w-8 h-8 text-[11px] shrink-0">{% if n.actor_avatar_url %}<img src="{{ n.actor_avatar_url }}" alt="">{% else %}{{ n.actor_name|initials }}{% endif %}</span>
+                                <span class="min-w-0 flex-1 text-[13px] leading-snug"><strong>{{ n.actor_name }}</strong> {{ notification_text(n) }}<span class="block text-[11px] sr-muted">{{ n.created_at|relative_time }}</span></span>
+                                {% if not n.is_read %}<span class="msg-unread-dot w-2 h-2 rounded-full shrink-0" style="background:var(--brand-lime)" aria-label="Unread"></span>{% endif %}
+                            </button>
+                        </form>
+                    {% else %}
+                        <div class="sr-empty">You're all caught up.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="sr-card sr-card-pad" aria-labelledby="youTitle">
+                <h2 id="youTitle" class="sr-section-title">You</h2>
+                <dl class="grid grid-cols-2 gap-y-2 gap-x-4 mt-2 text-sm">
+                    <div><dt class="text-xs sr-muted">Rating</dt><dd class="font-semibold">{% if rating and rating.total_reviews %}{{ "%.1f"|format(rating.avg_rating) }} from {{ rating.total_reviews }}{% else %}No reviews yet{% endif %}</dd></div>
+                    <div><dt class="text-xs sr-muted">Completed transactions</dt><dd class="font-semibold">{{ counts.orders_done }}</dd></div>
+                    <div><dt class="text-xs sr-muted">Posts · Clips</dt><dd class="font-semibold">{{ counts.posts }} · {{ counts.shorts }}</dd></div>
+                    <div><dt class="text-xs sr-muted">Likes on your posts</dt><dd class="font-semibold">{{ counts.likes_received }}</dd></div>
+                    <div><dt class="text-xs sr-muted">Saved listings</dt><dd class="font-semibold"><a href="{{ url_for('saved_listings') }}" class="hover:underline">{{ counts.saved_listings }}</a></dd></div>
+                    <div><dt class="text-xs sr-muted">Saved posts</dt><dd class="font-semibold"><a href="{{ url_for('community_saved') }}" class="hover:underline">{{ counts.saved_posts }}</a></dd></div>
+                </dl>
+                <div class="flex gap-2 mt-3">
+                    <a href="{{ url_for('user_profile', username=g.user.user_name) }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">View profile</a>
+                    <a href="{{ url_for('settings') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Settings</a>
+                </div>
+            </section>
+        </div>
+    </div>
+
+{# ================= MARKETPLACE ================= #}
+{% elif tab == 'marketplace' %}
+    <div class="stat-row mt-5">
+        <div class="stat"><div class="stat-num">{{ listing_counts.available }}</div><div class="stat-label">Available</div></div>
+        <div class="stat"><div class="stat-num">{{ listing_counts.reserved }}</div><div class="stat-label">Reserved</div></div>
+        <div class="stat"><div class="stat-num">{{ listing_counts.sold }}</div><div class="stat-label">Sold or rented</div></div>
+        <div class="stat"><div class="stat-num">{{ listing_counts.expired }}</div><div class="stat-label">Expired{% if listing_counts.expired %}, renew to relist{% endif %}</div></div>
+    </div>
+
+    <!-- My listings -->
+    <section class="sr-card mt-4" aria-labelledby="listingsTitle" id="listings">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3.5 pb-2">
+            <h2 id="listingsTitle" class="sr-section-title">My listings</h2>
+            <div class="flex items-center gap-2">
+                <nav class="seg-tabs" aria-label="Filter listings">
+                    {% for key, label in [('active', 'Active'), ('inactive', 'Past'), ('all', 'All')] %}
+                        <a href="{{ url_for('dashboard', tab='marketplace', listings=key) }}#listings" class="seg-tab {{ 'active' if listing_filter == key }}">{{ label }}</a>
+                    {% endfor %}
+                </nav>
+                <a href="{{ url_for('new_listing') }}" class="btn brand-button btn-sm rounded-lg">{{ icon('plus', 'w-4 h-4') }} New</a>
+            </div>
+        </div>
+        <div class="row-list">
+            {% for l in my_listings %}
+                <div class="row-item flex-wrap sm:flex-nowrap">
+                    <a href="{{ url_for('listing_detail', listing_id=l.listing_id) }}">{{ thumb(l.primary_image_url) }}</a>
+                    <div class="min-w-0 flex-1">
+                        <a href="{{ url_for('listing_detail', listing_id=l.listing_id) }}" class="block font-semibold text-sm truncate hover:underline">{{ l.title }}</a>
+                        <div class="text-xs sr-muted flex flex-wrap gap-x-2">
+                            <span class="price-accent">{{ price(l.price) }}</span>
+                            <span>{{ l.listing_type|capitalize }}</span>
+                            {% if l.pending_offers %}<span class="font-semibold text-base-content">{{ l.pending_offers }} pending offer{{ 's' if l.pending_offers != 1 }}</span>{% endif %}
+                            <span>{{ l.save_count }} save{{ 's' if l.save_count != 1 }}</span>
+                            {% if l.status == 'AVAILABLE' and l.expires_at %}<span title="{{ l.expires_at.strftime('%d %b %Y') }}">Expires {{ l.expires_at.strftime('%d %b') }}</span>{% endif %}
+                        </div>
+                    </div>
+                    {{ status_pill(l.status) }}
+                    <div class="flex items-center gap-1">
+                        {% if l.status in ('AVAILABLE', 'EXPIRED') %}
+                            <form method="POST" action="{{ url_for('renew_listing', listing_id=l.listing_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ here }}">
+                                <button type="submit" class="btn btn-ghost btn-xs rounded-md border border-base-300" title="Keep it listed for another 60 days">{{ 'Relist' if l.status == 'EXPIRED' else 'Renew' }}</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('remove_listing', listing_id=l.listing_id) }}"
+                                  data-confirm="Are you sure you want to remove this listing? It won't appear in search or on your profile, and pending offers on it will be cancelled. Past offers and messages are kept."
+                                  data-confirm-title="Remove “{{ l.title }}”?" data-confirm-action="Remove listing">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ here }}">
+                                <button type="submit" class="btn btn-ghost btn-xs rounded-md text-error">Remove</button>
+                            </form>
+                        {% elif l.status == 'RENTED' %}
+                            <form method="POST" action="{{ url_for('mark_rental_returned', listing_id=l.listing_id) }}"
+                                  data-confirm="The item goes back on the marketplace as available for 60 days." data-confirm-title="Mark as returned?" data-confirm-action="Mark returned" data-confirm-style="brand">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="next" value="{{ here }}">
+                                <button type="submit" class="btn btn-ghost btn-xs rounded-md border border-base-300">Returned</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% else %}
+                <div class="sr-empty">
+                    {% if listing_filter == 'active' %}<strong>No active listings</strong>Books, electronics, rentals or services: list something in a minute.
+                        <div class="mt-3"><a href="{{ url_for('new_listing') }}" class="btn brand-button btn-sm rounded-lg">Create a listing</a></div>
+                    {% else %}Nothing here yet.{% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <div class="dash-grid mt-4">
+        <div class="space-y-4 min-w-0">
+            <!-- Offers received -->
+            <section class="sr-card" aria-labelledby="offersInTitle" id="offers">
+                <div class="px-4 pt-3.5 pb-2"><h2 id="offersInTitle" class="sr-section-title">Offers received</h2></div>
+                <div class="row-list">
+                    {% for o in incoming_offers %}
+                        <div class="row-item flex-wrap sm:flex-nowrap">
+                            <span class="avatar-chip avatar-round w-9 h-9 text-xs shrink-0">{% if o.buyer_avatar_url %}<img src="{{ o.buyer_avatar_url }}" alt="">{% else %}{{ o.buyer_name|initials }}{% endif %}</span>
+                            <div class="min-w-0 flex-1 text-sm">
+                                <div class="truncate"><a href="{{ url_for('user_profile', username=o.buyer_username) }}" class="font-semibold hover:underline">@{{ o.buyer_username }}</a> offered <strong>{{ price(o.offered_price) }}</strong>{% if o.asking_price and o.offered_price != o.asking_price %} <span class="sr-muted">(asking {{ price(o.asking_price) }})</span>{% endif %}</div>
+                                <div class="text-xs sr-muted truncate">on <a href="{{ url_for('listing_detail', listing_id=o.listing_id) }}" class="hover:underline">{{ o.listing_title }}</a> · {{ o.created_at|relative_time }}</div>
+                            </div>
+                            {{ status_pill(o.status) }}
+                            {% if o.status == 'PENDING' and o.listing_status == 'AVAILABLE' %}
+                                <div class="flex gap-1">
+                                    <form method="POST" action="{{ url_for('reject_offer', offer_id=o.offer_id) }}" data-confirm="@{{ o.buyer_username }} will be told their offer was declined." data-confirm-title="Decline this offer?" data-confirm-action="Decline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-ghost btn-xs rounded-md border border-base-300">Decline</button>
+                                    </form>
+                                    <form method="POST" action="{{ url_for('accept_offer', offer_id=o.offer_id) }}" data-confirm="The listing will be reserved for @{{ o.buyer_username }}. Other offers stay pending in case this falls through. You then arrange the handover together." data-confirm-title="Accept {{ price(o.offered_price) }}?" data-confirm-action="Accept offer" data-confirm-style="brand">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn brand-button btn-xs rounded-md">Accept</button>
+                                    </form>
+                                </div>
+                            {% elif o.order_id %}
+                                <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="btn btn-ghost btn-xs rounded-md border border-base-300">Transaction</a>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="sr-empty">No offers on your listings yet.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <!-- Offers sent -->
+            <section class="sr-card" aria-labelledby="offersOutTitle">
+                <div class="px-4 pt-3.5 pb-2"><h2 id="offersOutTitle" class="sr-section-title">Offers you made</h2></div>
+                <div class="row-list">
+                    {% for o in sent_offers %}
+                        <div class="row-item">
+                            <div class="min-w-0 flex-1 text-sm">
+                                <div class="truncate"><strong>{{ price(o.offered_price) }}</strong> for <a href="{{ url_for('listing_detail', listing_id=o.listing_id) }}" class="font-semibold hover:underline">{{ o.listing_title }}</a></div>
+                                <div class="text-xs sr-muted truncate">Seller @{{ o.seller_username }} · {{ o.created_at|relative_time }}</div>
+                            </div>
+                            {{ status_pill(o.status) }}
+                            {% if o.status == 'PENDING' %}
+                                <form method="POST" action="{{ url_for('withdraw_offer', offer_id=o.offer_id) }}" data-confirm="The seller will see that you withdrew it. You can make a new offer later while the listing is available." data-confirm-title="Withdraw your offer?" data-confirm-action="Withdraw">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="next" value="{{ here }}">
+                                    <button type="submit" class="btn btn-ghost btn-xs rounded-md border border-base-300">Withdraw</button>
+                                </form>
+                            {% elif o.order_id %}
+                                <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="btn btn-ghost btn-xs rounded-md border border-base-300">Transaction</a>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="sr-empty">You haven't made any offers.</div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-4 min-w-0">
+            <section class="sr-card" aria-labelledby="ordersTitle">
+                <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                    <h2 id="ordersTitle" class="sr-section-title">Transactions</h2>
+                    <a href="{{ url_for('transactions') }}" class="sr-link text-sm">All</a>
+                </div>
+                <div class="row-list">
+                    {% for o in orders %}
+                        <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="row-item no-underline text-base-content hover:bg-base-200">
+                            <span class="min-w-0 flex-1 text-sm">
+                                <span class="block font-semibold truncate">{{ o.listing_title }}</span>
+                                <span class="block text-xs sr-muted truncate">{{ 'Sold to' if o.role == 'seller' else 'Bought from' }} @{{ o.buyer_username if o.role == 'seller' else o.seller_username }} · {{ price(o.offered_price) }}</span>
+                            </span>
+                            {{ status_pill(o.status) }}
+                        </a>
+                    {% else %}
+                        <div class="sr-empty">No transactions yet.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="sr-card" aria-labelledby="reviewsTitle">
+                <div class="px-4 pt-3.5 pb-2">
+                    <h2 id="reviewsTitle" class="sr-section-title">Reviews about you</h2>
+                    <p class="text-xs sr-muted">{% if rating and rating.total_reviews %}{{ "%.1f"|format(rating.avg_rating) }} average from {{ rating.total_reviews }} review{{ 's' if rating.total_reviews != 1 }}{% else %}Reviews appear after completed transactions.{% endif %}</p>
+                </div>
+                <div class="row-list">
+                    {% for r in reviews %}
+                        <div class="px-4 py-2.5 text-sm">
+                            <div class="flex items-center gap-2"><strong>{{ r.rating }}/5</strong><a href="{{ url_for('user_profile', username=r.reviewer_username) }}" class="hover:underline">@{{ r.reviewer_username }}</a><span class="text-xs sr-muted">{{ r.reviewer_role }} · {{ r.created_at.strftime('%d %b %Y') }}</span></div>
+                            <div class="text-xs sr-muted truncate">{{ r.listing_title }}</div>
+                            {% if r.comment %}<p class="mt-1 whitespace-pre-line">{{ r.comment }}</p>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+    </div>
+
+{# ================= COMMUNITY ================= #}
+{% else %}
+    <div class="stat-row mt-5">
+        <a href="{{ url_for('user_profile', username=g.user.user_name) }}" class="stat"><div class="stat-num">{{ counts.posts }}</div><div class="stat-label">Posts</div></a>
+        <a href="{{ url_for('user_profile', username=g.user.user_name, tab='videos') }}" class="stat"><div class="stat-num">{{ counts.shorts + counts.videos }}</div><div class="stat-label">Clips and videos</div></a>
+        <div class="stat"><div class="stat-num">{{ counts.comments }}</div><div class="stat-label">Comments written</div></div>
+        <div class="stat"><div class="stat-num">{{ counts.likes_received }}</div><div class="stat-label">Likes received</div></div>
+    </div>
+
+    <div class="dash-grid mt-4">
+        <div class="space-y-4 min-w-0">
+            <section aria-labelledby="myPostsTitle">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 id="myPostsTitle" class="sr-section-title">Your recent posts</h2>
+                    <div class="flex gap-2">
+                        <a href="{{ url_for('shorts_new') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">{{ icon('video', 'w-4 h-4') }} Clip</a>
+                        <a href="{{ url_for('community_new_post') }}" class="btn brand-button btn-sm rounded-lg">{{ icon('plus', 'w-4 h-4') }} Post</a>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    {% for p in my_posts %}
+                        {% set next_url = here %}{% include "community/_post_card.html" %}
+                    {% else %}
+                        <div class="sr-card sr-empty"><strong>You haven't posted yet</strong>Ask a question, share a notice or post a Clip.</div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+        <div class="space-y-4 min-w-0">
+            <section class="sr-card" aria-labelledby="interTitle">
+                <div class="px-4 pt-3.5 pb-2"><h2 id="interTitle" class="sr-section-title">Interactions</h2></div>
+                <div class="row-list">
+                    {% for n in interactions %}
+                        <form method="POST" action="{{ url_for('notification_open', notification_id=n.notification_id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="row-item w-full text-left hover:bg-base-200">
+                                <span class="avatar-chip avatar-round w-8 h-8 text-[11px] shrink-0">{% if n.actor_avatar_url %}<img src="{{ n.actor_avatar_url }}" alt="">{% else %}{{ n.actor_name|initials }}{% endif %}</span>
+                                <span class="min-w-0 flex-1 text-[13px] leading-snug"><strong>{{ n.actor_name }}</strong> {{ notification_text(n) }}<span class="block text-[11px] sr-muted">{{ n.created_at|relative_time }}</span></span>
+                            </button>
+                        </form>
+                    {% else %}
+                        <div class="sr-empty">Likes, comments, replies and new followers show here.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="sr-card" aria-labelledby="myCommentsTitle">
+                <div class="px-4 pt-3.5 pb-2"><h2 id="myCommentsTitle" class="sr-section-title">Your comments</h2></div>
+                <div class="row-list">
+                    {% for c in my_comments %}
+                        <a href="{{ url_for('community_post', post_id=c.post_id) }}#c{{ c.comment_id }}" class="block px-4 py-2.5 text-sm no-underline text-base-content hover:bg-base-200">
+                            <span class="block line-clamp-2">{{ c.body }}</span>
+                            <span class="block text-[11px] sr-muted mt-0.5 truncate">on {{ c.post_title }} · {{ c.created_at|relative_time }}</span>
+                        </a>
+                    {% else %}
+                        <div class="sr-empty">No comments yet.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {% for title, rows, empty, more in [('Saved posts', saved_posts, 'Posts you save show here.', url_for('community_saved')), ('Liked posts', liked_posts, 'Posts you like show here.', none)] %}
+                <section class="sr-card" aria-label="{{ title }}">
+                    <div class="flex items-center justify-between px-4 pt-3.5 pb-2">
+                        <h2 class="sr-section-title">{{ title }}</h2>
+                        {% if more %}<a href="{{ more }}" class="sr-link text-sm">All</a>{% endif %}
+                    </div>
+                    <div class="row-list">
+                        {% for p in rows %}
+                            <a href="{{ url_for('short_link', post_id=p.post_id) if p.post_kind == 'SHORT' else url_for('community_post', post_id=p.post_id) }}" class="block px-4 py-2.5 text-sm no-underline text-base-content hover:bg-base-200">
+                                <span class="block font-semibold truncate">{{ p.title }}</span>
+                                <span class="block text-[11px] sr-muted truncate">@{{ p.author_username }} · {{ p.like_count }} like{{ 's' if p.like_count != 1 }} · {{ p.comment_count }} comment{{ 's' if p.comment_count != 1 }}</span>
+                            </a>
+                        {% else %}
+                            <div class="sr-empty">{{ empty }}</div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+    </div>
+    {% include "community/_scripts.html" %}
+{% endif %}
+</div>
+{% endblock %}

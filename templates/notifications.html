@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Notifications | Silk Route{% endblock %}
+{% block page_heading %}Notifications{% endblock %}
+
+{% block head %}
+<style>
+    .nt-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 12px 16px; }
+    .nt-row:hover { background: var(--color-base-200); }
+    .nt-unread { background: color-mix(in srgb, var(--brand) 5%, var(--color-base-100)); }
+    [data-theme="dark"] .nt-unread { background: color-mix(in srgb, var(--brand-lime) 5%, var(--color-base-100)); }
+    .nt-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--brand); flex-shrink: 0; margin-top: 7px; }
+    [data-theme="dark"] .nt-dot { background: var(--brand-lime); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% from "_notification_text.html" import notification_text %}
+<div class="max-w-2xl mx-auto">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">Notifications</h1>
+            <p class="text-sm text-base-content/60 mt-0.5">
+                Offers, messages and replies. Email choices are in
+                <a href="{{ url_for('settings') }}#notifications" class="link link-hover font-semibold">Settings</a>.
+            </p>
+        </div>
+        {% if g.unread_notifications > 0 %}
+            <form method="POST" action="{{ url_for('notifications_read_all') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Mark all as read</button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% if items %}
+        <ul class="bg-base-100 border border-base-300 rounded-xl overflow-hidden divide-rows mt-4">
+            {% for n in items %}
+                {% set actor = n.actor_name %}
+                <li>
+                    <form method="POST" action="{{ url_for('notification_open', notification_id=n.notification_id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="nt-row cursor-pointer {{ 'nt-unread' if not n.is_read else '' }}">
+                            <span class="avatar-chip w-8 h-8 text-[11px] shrink-0">
+                                {% if n.actor_avatar_url %}<img src="{{ n.actor_avatar_url }}" alt="">{% else %}{{ actor|initials }}{% endif %}
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm leading-snug">
+                                    <strong class="font-semibold">{{ actor }}</strong>
+                                    {{ notification_text(n) }}
+                                </span>
+                                <span class="block text-[11px] text-base-content/55 mt-0.5">
+                                    {{ n.created_at|relative_time }}{% if not n.available %} · no longer available{% endif %}
+                                </span>
+                            </span>
+                            {% if not n.is_read %}<span class="nt-dot" aria-label="Unread"></span>{% endif %}
+                        </button>
+                    </form>
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if page > 1 or has_more %}
+            <nav class="flex items-center justify-between mt-4 text-sm">
+                {% if page > 1 %}<a href="{{ url_for('notifications_center', page=page - 1) }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Newer</a>{% else %}<span></span>{% endif %}
+                {% if has_more %}<a href="{{ url_for('notifications_center', page=page + 1) }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Older</a>{% endif %}
+            </nav>
+        {% endif %}
+    {% else %}
+        <div class="bg-base-100 border border-base-300 rounded-xl px-5 py-10 text-center mt-4">
+            <div class="font-semibold text-sm">{{ 'No more notifications' if page > 1 else "You're all caught up" }}</div>
+            <p class="text-sm text-base-content/60 mt-1">Offers, messages, comments and replies will show up here.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{#- Batch 7: Global Admin sign-in. Standalone page (no student navigation). -#}
+{% from '_turnstile.html' import turnstile with context %}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Admin sign-in | Silk Route</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/silk-route-logo-96.png') }}">
+    <script>
+        (function () {
+            const pref = localStorage.getItem("silk-route-theme") || "light";
+            document.documentElement.setAttribute("data-theme", pref === "dark" ? "dark" : "light");
+        })();
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        :root { --brand: #15603E; --brand-dark: #0F492F; --brand-lime: #A3D900; --brand-ink: #0E1310; }
+        body { min-height: 100vh; font-family: 'Inter', system-ui, sans-serif; background: var(--brand-ink);
+               display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .card-admin { width: min(400px, 100%); background: #fff; color: #111714; border-radius: 16px; padding: 28px 26px; }
+        [data-theme="dark"] .card-admin { background: #111714; color: #EEF3EF; border: 1px solid #1E2823; }
+        h1 { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 22px; }
+        .badge-admin { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: var(--brand-lime); color: var(--brand-ink); border-radius: 6px; padding: 2px 7px; }
+        .btn-admin { background: var(--brand); color: #fff; font-weight: 700; border: 0; }
+        .btn-admin:hover { background: var(--brand-dark); color: #fff; }
+    </style>
+</head>
+<body>
+<main class="card-admin">
+    <div class="flex items-center gap-3">
+        <img src="{{ url_for('static', filename='images/silk-route-logo-96.png') }}" alt="" width="44" height="44">
+        <div>
+            <h1>Silk Route</h1>
+            <span class="badge-admin">Global Admin</span>
+        </div>
+    </div>
+    <p class="text-sm opacity-70 mt-4">Platform administration. Students sign in on the normal Silk Route page.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div role="alert" class="alert {{ 'alert-error' if category == 'error' else 'alert-success' }} text-sm py-2 mt-3">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('admin.login') }}" class="space-y-3 mt-4" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+            <label class="text-sm font-semibold" for="email">Admin email</label>
+            <input type="email" id="email" name="email" value="{{ email }}" required maxlength="255" autocomplete="username"
+                   class="input input-bordered w-full mt-1">
+        </div>
+        <div>
+            <label class="text-sm font-semibold" for="password">Password</label>
+            <input type="password" id="password" name="password" required autocomplete="current-password"
+                   class="input input-bordered w-full mt-1">
+        </div>
+        {% if captcha_required %}
+            {{ turnstile('admin_login') }}
+            {% if captcha_error %}<p class="text-error text-xs">{{ captcha_error }}</p>{% endif %}
+        {% endif %}
+        <button type="submit" class="btn btn-admin w-full rounded-lg"
+                {% if captcha_required and captcha_state == 'unavailable' %}disabled{% endif %}>Sign in to admin</button>
+    </form>
+</main>
+</body>
+</html>

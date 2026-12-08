@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Reactivate account | Silk Route{% endblock %}
+{% block page_heading %}Reactivate account{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto bg-base-100 border border-base-300 rounded-xl p-6 mt-6">
+    <h1 class="font-display text-xl font-extrabold">Welcome back, @{{ username }}</h1>
+    <p class="text-sm text-base-content/70 mt-2">
+        You deactivated this account. Reactivating it shows your profile and listings to other students again,
+        and you can buy, sell and message as before.
+    </p>
+    <form method="POST" action="{{ url_for('reactivate_account') }}" class="mt-5 flex flex-wrap gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn brand-button btn-sm rounded-lg">Reactivate my account</button>
+        <a href="{{ url_for('index') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Not now</a>
+    </form>
+</div>
+{% endblock %}

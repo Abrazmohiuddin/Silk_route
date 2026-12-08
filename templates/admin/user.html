@@ -1,0 +1,64 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import user_state, action_form, listing_state, status_chip %}
+{% block title %}@{{ user.user_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('admin.users') }}" class="text-sm link link-hover">← Users</a>
+<div class="adm-card p-5 mt-2">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="font-display text-2xl font-extrabold">{{ user.full_name }}</h1>
+            <div class="sr-muted text-sm">@{{ user.user_name }} · {{ user.university }}</div>
+            <div class="mt-2">{{ user_state(user) }}</div>
+        </div>
+        <div class="space-y-2">
+            {% if user.suspended %}
+                {{ action_form(url_for('admin.user_reactivate', user_id=user.user_id), 'Reactivate',
+                               'The student can sign in again and their listings and posts become visible.', 'Reactivate @' ~ user.user_name ~ '?', style='brand') }}
+            {% else %}
+                {{ action_form(url_for('admin.user_suspend', user_id=user.user_id), 'Suspend',
+                               'The student is signed out everywhere and can\'t sign in. Their listings and posts are hidden. Nothing is deleted.', 'Suspend @' ~ user.user_name ~ '?') }}
+            {% endif %}
+            {{ action_form(url_for('admin.user_sign_out', user_id=user.user_id), 'Sign out everywhere',
+                           'Every browser signed in as this student is signed out. They can sign in again.', 'Sign out @' ~ user.user_name ~ '?', style='brand', button_class='btn-ghost border border-base-300') }}
+        </div>
+    </div>
+    <dl class="grid sm:grid-cols-3 gap-3 mt-4 text-sm">
+        <div><dt class="sr-muted text-xs">Email</dt><dd>{{ user.email }}</dd></div>
+        <div><dt class="sr-muted text-xs">Phone</dt><dd>{{ user.phone or '—' }}</dd></div>
+        <div><dt class="sr-muted text-xs">Joined</dt><dd>{{ user.created_at.strftime('%d %b %Y') }}</dd></div>
+        <div><dt class="sr-muted text-xs">Email verified</dt><dd>{{ 'Yes' if user.is_verified else 'No' }}</dd></div>
+        <div><dt class="sr-muted text-xs">Transactions</dt><dd>{{ tx.total }} ({{ tx.completed }} completed)</dd></div>
+        <div><dt class="sr-muted text-xs">Demo account</dt><dd>{{ 'Yes' if user.is_demo else 'No' }}</dd></div>
+    </dl>
+    {% if user.bio %}<p class="text-sm mt-3 sr-muted">{{ user.bio }}</p>{% endif %}
+</div>
+
+{% if suspensions %}
+<h2 class="sr-section-title mt-6 mb-2">Suspension history</h2>
+<div class="adm-card adm-table-wrap"><table class="adm-table">
+    <thead><tr><th>Suspended</th><th>Reason</th><th>Lifted</th><th>Why lifted</th></tr></thead>
+    {% for s in suspensions %}<tr><td class="whitespace-nowrap">{{ s.suspended_at.strftime('%d %b %Y, %H:%M') }}</td><td>{{ s.reason }}</td>
+        <td class="whitespace-nowrap">{{ s.lifted_at.strftime('%d %b %Y, %H:%M') if s.lifted_at else status_chip('Active', 'bad') }}</td><td>{{ s.lift_reason or '' }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h2 class="sr-section-title mt-6 mb-2">Listings ({{ listings|length }})</h2>
+<div class="adm-card adm-table-wrap">{% if listings %}<table class="adm-table">
+    {% for l in listings %}<tr><td><a class="link link-hover" href="{{ url_for('admin.listings', q=l.title) }}">{{ l.title }}</a></td>
+        <td>₹{{ '{:,.0f}'.format(l.price) }}</td><td>{{ listing_state(l.status) }}{% if l.removed_by_admin_at %} <span class="tag">by admin</span>{% endif %}</td>
+        <td class="sr-muted whitespace-nowrap">{{ l.created_at.strftime('%d %b %Y') }}</td></tr>{% endfor %}
+</table>{% else %}<p class="p-4 text-sm sr-muted">No listings.</p>{% endif %}</div>
+
+<h2 class="sr-section-title mt-6 mb-2">Posts and Clips ({{ posts|length }})</h2>
+<div class="adm-card adm-table-wrap">{% if posts %}<table class="adm-table">
+    {% for p in posts %}<tr><td>{{ p.title }}</td><td>{{ 'Clip' if p.post_kind == 'SHORT' else 'Post' }}</td>
+        <td>{% if p.deleted_at %}{{ status_chip('Deleted by student', 'done') }}{% elif p.hidden_at %}{{ status_chip('Hidden', 'bad') }}{% else %}{{ status_chip('Visible', 'ok') }}{% endif %}</td>
+        <td class="sr-muted whitespace-nowrap">{{ p.created_at.strftime('%d %b %Y') }}</td></tr>{% endfor %}
+</table>{% else %}<p class="p-4 text-sm sr-muted">No posts.</p>{% endif %}</div>
+
+<h2 class="sr-section-title mt-6 mb-2">Reports about this student's account or content ({{ reports_about|length }})</h2>
+{% include "admin/_report_rows.html" with context %}
+{% set reports_about, saved = reports_made, reports_about %}
+<h2 class="sr-section-title mt-6 mb-2">Reports this student made ({{ reports_made|length }})</h2>
+{% include "admin/_report_rows.html" with context %}
+{% endblock %}

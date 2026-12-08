@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}@{{ username }} | Silk Route{% endblock %}
+{% block page_heading %}Student profile{% endblock %}
+
+{% block content %}
+{% if blocked_by_me %}
+<div class="max-w-md mx-auto sr-card px-6 py-8 text-center mt-6">
+    <h1 class="font-display text-lg font-extrabold">You blocked @{{ username }}</h1>
+    <p class="text-sm sr-muted mt-1.5">You can't see each other's profiles, posts or listings, and neither of you can message the other. They weren't told.</p>
+    <form method="POST" action="{{ url_for('unblock_user', username=username) }}" class="mt-4"
+          data-confirm="You'll be able to see each other's profiles, posts and listings again. Follows removed by the block are not restored." data-confirm-title="Unblock @{{ username }}?" data-confirm-action="Unblock" data-confirm-style="brand">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('user_profile', username=username) }}">
+        <button type="submit" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Unblock</button>
+    </form>
+</div>
+{% else %}
+<div class="max-w mx-auto bg-base-100 border border-base-300 rounded-xl px-6 py-8 text-center mt-6">
+    <div class="mx-auto w-10 h-10 rounded-lg bg-base-200 border border-base-300 flex items-center justify-center text-base-content/60">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+    </div>
+    <h1 class="font-display text-lg font-extrabold mt-3">This profile is for students only</h1>
+    <p class="text-sm text-base-content/65 mt-1.5">
+        @{{ username }} only shows their profile to signed-in, verified Silk Route students.
+    </p>
+    {% if not g.user %}
+        <div class="flex justify-center gap-2 mt-4">
+            <a href="{{ url_for('login') }}" class="btn brand-button btn-sm rounded-lg">Log in</a>
+            <a href="{{ url_for('register') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Join Silk Route</a>
+        </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

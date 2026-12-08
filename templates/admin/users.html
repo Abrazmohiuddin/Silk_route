@@ -1,0 +1,37 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_macros.html" import user_state %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Users</h1>
+<form method="GET" class="flex flex-wrap gap-2 mt-3 mb-3">
+    <input type="search" name="q" value="{{ q }}" placeholder="Name, @username or email" maxlength="100"
+           class="input input-bordered input-sm rounded-lg w-72" aria-label="Search users">
+    <select name="state" class="select select-bordered select-sm rounded-lg" aria-label="Filter">
+        {% for v, l in [('all', 'Everyone'), ('active', 'Active'), ('suspended', 'Suspended'), ('unverified', 'Not verified'), ('demo', 'Demo accounts'), ('flagged', 'Repeat offenders')] %}
+            <option value="{{ v }}" {{ 'selected' if state == v }}>{{ l }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-sm brand-button rounded-lg">Search</button>
+</form>
+<div class="adm-card adm-table-wrap">
+    {% if rows %}
+    <table class="adm-table">
+        <thead><tr><th>Student</th><th>Email</th><th>University</th><th>Status</th><th>Reports</th><th>Joined</th></tr></thead>
+        <tbody>
+        {% for u in rows %}
+            <tr>
+                <td><a class="font-semibold link link-hover" href="{{ url_for('admin.user_detail', user_id=u.user_id) }}">{{ u.full_name }}</a>
+                    <div class="sr-muted text-xs">@{{ u.user_name }}</div></td>
+                <td class="text-xs">{{ u.email }}</td>
+                <td>{{ u.university }}</td>
+                <td>{{ user_state(u) }}</td>
+                <td>{{ u.times_reported }}{% if u.suspensions %} <span class="tag">{{ u.suspensions }} suspension{{ 's' if u.suspensions != 1 }}</span>{% endif %}</td>
+                <td class="whitespace-nowrap sr-muted">{{ u.created_at.strftime('%d %b %Y') }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="p-4 text-sm sr-muted">No students match.</p>{% endif %}
+</div>
+<p class="text-xs sr-muted mt-2">Shows up to 50 at a time. Search to narrow it down.</p>
+{% endblock %}

@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+
+{% block title %}Silk Route | Campus Marketplace{% endblock %}
+{% block page_heading %}Marketplace{% endblock %}
+
+{% block head %}
+<style>
+    .price-accent {
+        color: #15603E;
+    }
+
+    [data-theme="dark"] .price-accent {
+        color: #A3D900;
+    }
+
+    .category-pill {
+        border: 1px solid var(--color-base-300);
+        background: var(--color-base-100);
+        color: var(--color-base-content);
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .category-pill:hover {
+        border-color: #15603E;
+    }
+
+    [data-theme="dark"] .category-pill:hover {
+        border-color: #A3D900;
+    }
+
+    .category-pill.active {
+        background: #15603E;
+        border-color: #15603E;
+        color: #FFFFFF;
+        font-weight: 700;
+    }
+
+    [data-theme="dark"] .category-pill.active {
+        background: #A3D900;
+        border-color: #A3D900;
+        color: #0E1310;
+        font-weight: 700;
+    }
+
+    .listing-card {
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+
+    .listing-card:hover {
+        border-color: #15603E;
+        box-shadow: 0 10px 24px -12px rgba(17, 23, 20, 0.22);
+        transform: translateY(-2px);
+    }
+
+    [data-theme="dark"] .listing-card:hover {
+        border-color: #A3D900;
+        box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+    }
+
+    .save-heart-btn {
+        background: color-mix(in srgb, var(--color-base-100) 92%, transparent);
+        border: 1px solid var(--color-base-300);
+        color: var(--color-base-content);
+        transition: transform 0.14s ease, border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    }
+
+    .save-heart-btn:hover {
+        transform: scale(1.06);
+        border-color: #15603E;
+    }
+
+    [data-theme="dark"] .save-heart-btn:hover {
+        border-color: #A3D900;
+    }
+
+    .save-heart-btn.saved {
+        background: #15603E;
+        border-color: #15603E;
+        color: #A3D900;
+    }
+
+    [data-theme="dark"] .save-heart-btn.saved {
+        background: #A3D900;
+        border-color: #A3D900;
+        color: #0E1310;
+    }
+
+    /* Brief error state when a save request fails (listed last so it wins in both themes) */
+    .save-heart-btn.save-failed,
+    [data-theme] .save-heart-btn.save-failed {
+        background: var(--color-base-100);
+        border-color: var(--color-error);
+        color: var(--color-error);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Compact Marketplace Header -->
+<section class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+        <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Marketplace
+        </h1>
+        <p class="text-xs sm:text-sm text-base-content/65 mt-0.5">
+            {% if search_query or selected_category %}
+                Showing {{ listings|length }} matching item{{ 's' if listings|length != 1 else '' }}
+            {% else %}
+                {{ listings|length }} active item{{ 's' if listings|length != 1 else '' }} listed by students
+            {% endif %}
+        </p>
+    </div>
+
+    {% if g.user and g.user.is_verified %}
+        <a href="{{ url_for('new_listing') }}" class="btn brand-button btn-sm rounded-lg px-4">
+            + List an item
+        </a>
+    {% else %}
+        <a href="{{ url_for('register') }}" class="btn brand-button btn-sm rounded-lg px-4">
+            Join Silk Route
+        </a>
+    {% endif %}
+</section>
+
+<!-- Search, Category, Sort & Sold Filter Bar -->
+<section class="mb-4">
+    <form method="GET" action="{{ url_for('index') }}"
+          class="bg-base-100 border border-base-300 rounded-xl p-3 flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
+
+        <!-- Search Input -->
+        <div class="relative flex-1 flex items-center">
+            <svg class="w-4 h-4 opacity-45 absolute left-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+                type="text"
+                name="q"
+                value="{{ search_query }}"
+                placeholder="Search textbooks, electronics, cycles, services..."
+                class="input input-bordered input-sm sm:input-md w-full pl-10 rounded-lg bg-base-100"
+            />
+        </div>
+
+        <!-- Category Dropdown -->
+        <select name="category" aria-label="Filter by category"
+                class="select select-bordered select-sm sm:select-md w-full lg:w-52 rounded-lg bg-base-100 font-medium">
+            <option value="">All Categories</option>
+            {% for cat in categories %}
+                <option value="{{ cat.category_id }}"
+                    {% if selected_category == cat.category_id|string %}selected{% endif %}>
+                    {% if cat.parent_category_id %}— {% endif %}
+                    {{ cat.category_name }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <!-- Sort Dropdown -->
+        <select name="sort" aria-label="Sort listings"
+                class="select select-bordered select-sm sm:select-md w-full lg:w-48 rounded-lg bg-base-100 font-medium">
+            <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>
+                Recently posted
+            </option>
+            <option value="price_asc" {% if sort_by == 'price_asc' %}selected{% endif %}>
+                Price: low to high
+            </option>
+            <option value="price_desc" {% if sort_by == 'price_desc' %}selected{% endif %}>
+                Price: high to low
+            </option>
+        </select>
+
+        <!-- Include Sold Toggle -->
+        <label class="flex items-center gap-2 px-2 py-1.5 cursor-pointer select-none">
+            <input
+                type="checkbox"
+                name="show_sold"
+                value="1"
+                class="checkbox checkbox-sm rounded"
+                {% if show_sold %}checked{% endif %}
+            />
+            <span class="text-xs sm:text-sm font-medium whitespace-nowrap">Include sold</span>
+        </label>
+
+        <!-- Submit / Reset -->
+        <div class="flex items-center gap-2">
+            <button type="submit" class="btn brand-button btn-sm sm:btn-md rounded-lg px-5 flex-1 lg:flex-initial">
+                Search
+            </button>
+
+            {% if search_query or selected_category or show_sold or sort_by != 'newest' %}
+                <a href="{{ url_for('index') }}" class="btn btn-ghost btn-sm sm:btn-md rounded-lg">
+                    Reset
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+
+<!-- Category Quick-Filter Pills -->
+{% if categories %}
+<section aria-label="Categories" class="mb-6">
+    <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <a href="{{ url_for('index', q=search_query or None, sort=sort_by if sort_by != 'newest' else None, show_sold='1' if show_sold else None) }}"
+           class="category-pill {{ 'active' if not selected_category else '' }} px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap no-underline">
+            All
+        </a>
+
+        {% for cat in categories %}
+            {% if not cat.parent_category_id %}
+                <a href="{{ url_for('index', category=cat.category_id, q=search_query or None, sort=sort_by if sort_by != 'newest' else None, show_sold='1' if show_sold else None) }}"
+                   class="category-pill {{ 'active' if selected_category == cat.category_id|string else '' }} px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap no-underline">
+                    {{ cat.category_name }}
+                </a>
+            {% endif %}
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Listings Grid -->
+<section id="recent-listings">
+    {% if listings %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+
+            {% for item in listings %}
+                {% set is_saved = item.listing_id in saved_listing_ids %}
+                {% set item_condition = item.get('item_condition') %}
+                {% set posted_at = item.get('created_at') %}
+
+                <article class="listing-card group relative bg-base-100 border border-base-300 rounded-xl overflow-hidden flex flex-col">
+
+                    <!-- Primary Navigation Link Overlay (Sibling to Save Button, Never Nested) -->
+                    <a href="{{ url_for('listing_detail', listing_id=item.listing_id) }}"
+                       aria-label="View {{ item.title }}"
+                       class="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A3D900]"></a>
+
+                    <!-- Product Photo + Status + Save Control -->
+                    <div class="relative h-48 bg-base-200 overflow-hidden">
+                        <img
+                            src="{{ item.primary_image_url or 'https://placehold.co/600x400?text=No+Image' }}"
+                            alt="{{ item.title }}"
+                            loading="lazy"
+                            class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200 ease-out"
+                        />
+
+                        <!-- Status Badge -->
+                        <div class="absolute top-2.5 left-2.5 pointer-events-none">
+                            {% if item.status == 'AVAILABLE' %}
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold lime-pill">
+                                    Available
+                                </span>
+                            {% elif item.status == 'RESERVED' %}
+                                <span class="badge badge-warning badge-sm font-bold">
+                                    Reserved
+                                </span>
+                            {% else %}
+                                <span class="badge badge-neutral badge-sm font-bold">{{ {'SOLD': 'Sold', 'RENTED': 'Rented out', 'EXPIRED': 'Expired', 'REMOVED': 'Removed'}.get(item.status, item.status|capitalize) }}</span>
+                            {% endif %}
+                        </div>
+
+                        <!-- Independent Heart / Save Button (z-20 above overlay link) -->
+                        <button type="button"
+                                onclick="toggleCardSave(event, this)"
+                                data-url="{{ url_for('toggle_save_listing', listing_id=item.listing_id) }}"
+                                aria-pressed="{{ 'true' if is_saved else 'false' }}"
+                                aria-label="{{ 'Remove from saved' if is_saved else 'Save listing' }}"
+                                title="{{ 'Remove from saved' if is_saved else 'Save listing' }}"
+                                class="save-heart-btn {{ 'saved' if is_saved else '' }} absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="{{ 'currentColor' if is_saved else 'none' }}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Card Details -->
+                    <div class="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                        <div class="space-y-1.5">
+                            <!-- Price & Listing Type -->
+                            <div class="flex items-baseline justify-between gap-2">
+                                <div class="font-display text-lg font-extrabold tracking-tight price-accent">
+                                    {% if item.price == 0 %}
+                                        Free
+                                    {% else %}
+                                        ₹{{ "%.0f"|format(item.price) }}
+                                    {% endif %}
+                                </div>
+
+                                <span class="text-[11px] font-semibold uppercase tracking-wide text-base-content/55">
+                                    {{ item.listing_type }}
+                                </span>
+                            </div>
+
+                            <!-- Title -->
+                            <h2 class="font-bold text-sm sm:text-[15px] leading-snug line-clamp-1 group-hover:text-[#15603E] dark:group-hover:text-[#A3D900] transition-colors"
+                                title="{{ item.title }}">
+                                {{ item.title }}
+                            </h2>
+
+                            <!-- Category & Optional Condition -->
+                            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span class="px-2 py-0.5 rounded bg-base-200 border border-base-300 text-[11px] font-medium text-base-content/75 truncate max-w-[160px]">
+                                    {{ item.category_name }}
+                                </span>
+
+                                {% if item_condition %}
+                                    <span class="px-2 py-0.5 rounded bg-base-200 border border-base-300 text-[11px] font-semibold text-base-content/75">
+                                        {{ item_condition }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Seller & Posting Date Footer -->
+                        <div class="border-t border-base-300 pt-2.5 flex items-center justify-between gap-2 text-xs text-base-content/60">
+                            <span class="truncate font-medium">
+                                @{{ item.seller_username }}
+                            </span>
+
+                            {% if posted_at %}
+                                <time datetime="{{ posted_at.isoformat() }}" class="shrink-0 text-[11px]">
+                                    {{ posted_at.strftime('%d %b %Y') }}
+                                </time>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                </article>
+            {% endfor %}
+
+        </div>
+
+    {% else %}
+        <!-- Clean Empty State -->
+        <div class="bg-base-100 border border-base-300 rounded-xl p-10 text-center max-w-md mx-auto my-6">
+            <h2 class="font-display text-lg font-extrabold">
+                No listings found
+            </h2>
+
+            <p class="text-sm text-base-content/60 mt-1.5">
+                No items match your current search or filter settings.
+            </p>
+
+            <a href="{{ url_for('index') }}"
+               class="btn brand-button btn-sm rounded-lg px-5 mt-5">
+                Reset filters
+            </a>
+        </div>
+    {% endif %}
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // When the browser restores this page from its Back/Forward cache, the
+    // save state may be stale (changed on another page), so reload it.
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) window.location.reload();
+    });
+
+    function showSaveFailed(btnEl) {
+        btnEl.classList.add("save-failed");
+        btnEl.setAttribute("title", "Could not update. Please try again.");
+        setTimeout(() => {
+            btnEl.classList.remove("save-failed");
+            const saved = btnEl.getAttribute("aria-pressed") === "true";
+            btnEl.setAttribute("title", saved ? "Remove from saved" : "Save listing");
+        }, 2500);
+    }
+
+    async function toggleCardSave(event, btnEl) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const url = btnEl?.dataset?.url;
+        if (!url || btnEl.disabled) return;
+
+        btnEl.disabled = true;
+
+        // Ask for the state the user sees flipped, not a blind server-side toggle
+        const wantSaved = btnEl.getAttribute("aria-pressed") !== "true";
+        const body = new URLSearchParams({ save_action: wantSaved ? "save" : "unsave" });
+
+        try {
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Accept": "application/json" },
+                body
+            });
+
+            if (response.status === 401) {
+                window.location.href = "{{ url_for('login') }}";
+                return;
+            }
+
+            if (response.status === 403) {
+                window.location.href = "{{ url_for('verify_otp') }}";
+                return;
+            }
+
+            if (!response.ok) {
+                showSaveFailed(btnEl);
+                return;
+            }
+
+            const data = await response.json();
+            const isSaved = Boolean(data.saved);
+            const svg = btnEl.querySelector("svg");
+
+            btnEl.classList.toggle("saved", isSaved);
+            btnEl.setAttribute("aria-pressed", isSaved ? "true" : "false");
+            btnEl.setAttribute("aria-label", isSaved ? "Remove from saved" : "Save listing");
+            btnEl.setAttribute("title", isSaved ? "Remove from saved" : "Save listing");
+
+            if (svg) {
+                svg.setAttribute("fill", isSaved ? "currentColor" : "none");
+            }
+        } catch {
+            showSaveFailed(btnEl);
+        } finally {
+            btnEl.disabled = false;
+        }
+    }
+</script>
+{% endblock %}

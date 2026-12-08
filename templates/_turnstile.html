@@ -1,0 +1,19 @@
+{# Batch 7A: one Cloudflare Turnstile widget, shared by every auth form.
+   Needs: captcha_state, turnstile_site_key (from auth_page_context). action = the form's
+   action name, which the server checks against Cloudflare's answer.
+   The widget renews an expired token by itself; after a failed check the page
+   reloads with a fresh widget, so a used token is never sent twice. #}
+{% macro turnstile(action) -%}
+{% if captcha_state == 'enforced' %}
+    <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="{{ action }}"
+         data-refresh-expired="auto" data-retry="auto"
+         data-theme="light"></div>
+    <script>
+        (function () {
+            var el = document.currentScript.previousElementSibling;
+            el.setAttribute("data-theme", document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+        })();
+    </script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}
+{%- endmacro %}

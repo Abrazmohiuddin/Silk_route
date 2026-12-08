@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}{{ order.listing_title }} · Transaction | Silk Route{% endblock %}
+{% block page_heading %}Transactions{% endblock %}
+{% from "_tx_macros.html" import price, order_status %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+{% set seller = order.role == 'seller' %}
+{% set other_username = order.buyer_username if seller else order.seller_username %}
+{% set other_name = order.buyer_name if seller else order.seller_name %}
+{% set other_avatar = order.buyer_avatar_url if seller else order.seller_avatar_url %}
+{% set other_active = order.buyer_is_active if seller else order.seller_is_active %}
+{% set i_confirmed = order.seller_confirmed_at if seller else order.buyer_confirmed_at %}
+{% set they_confirmed = order.buyer_confirmed_at if seller else order.seller_confirmed_at %}
+{% set rental = order.listing_type == 'RENTAL' %}
+{% set event_text = {
+    'CREATED': 'Offer accepted, transaction started',
+    'SELLER_CONFIRMED': 'Seller confirmed the handover',
+    'BUYER_CONFIRMED': 'Buyer confirmed receiving it',
+    'COMPLETED': 'Completed',
+    'CANCELLED': 'Cancelled',
+    'RETURNED': 'Rental marked as returned'} %}
+<div class="max-w-4xl mx-auto">
+    <a href="{{ url_for('transactions') }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">{{ icon('chevron-left', 'w-4 h-4') }} Transactions</a>
+
+    <section class="sr-card p-4 sm:p-5">
+        <div class="flex gap-4 items-start">
+            <a href="{{ url_for('listing_detail', listing_id=order.listing_id) }}" class="w-20 h-20 rounded-xl overflow-hidden bg-base-200 shrink-0 flex items-center justify-center sr-muted">
+                {% if order.listing_image_url %}<img src="{{ order.listing_image_url }}" alt="" class="w-full h-full object-cover">{% else %}{{ icon('box', 'w-6 h-6') }}{% endif %}
+            </a>
+            <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">{{ order_status(order) }}<span class="tag">{{ 'Sale' if seller else 'Purchase' }}{{ ' · Rental' if rental }}</span></div>
+                <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight mt-1.5 leading-snug">
+                    <a href="{{ url_for('listing_detail', listing_id=order.listing_id) }}" class="hover:underline">{{ order.listing_title }}</a>
+                </h1>
+                <div class="text-sm sr-muted mt-0.5">
+                    Agreed price <strong class="text-base-content">{{ price(order.offered_price) }}</strong>{% if order.asking_price != order.offered_price %} (listed at {{ price(order.asking_price) }}){% endif %}
+                    · Started {{ order.created_at.strftime('%d %b %Y') }}
+                </div>
+            </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3 mt-4">
+            <div class="flex items-center gap-3 rounded-xl border border-base-300 px-3 py-2.5">
+                <span class="avatar-chip avatar-round w-10 h-10 text-xs shrink-0">{% if other_avatar and other_active %}<img src="{{ other_avatar }}" alt="">{% else %}{{ other_name|initials }}{% endif %}</span>
+                <div class="min-w-0 flex-1">
+                    <div class="text-xs sr-muted">{{ 'Buyer' if seller else 'Seller' }}</div>
+                    {% if other_active and not blocked %}<a href="{{ url_for('user_profile', username=other_username) }}" class="font-semibold text-sm hover:underline truncate block">{{ other_name }}</a>
+                    {% else %}<span class="font-semibold text-sm truncate block">{{ other_name }}</span>{% endif %}
+                </div>
+                {% if not blocked and other_active %}
+                    <form method="POST" action="{{ url_for('transaction_chat', order_id=order.order_id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-ghost btn-sm rounded-lg border border-base-300">{{ icon('message', 'w-4 h-4') }} Chat</button>
+                    </form>
+                {% endif %}
+            </div>
+            <div class="rounded-xl border border-base-300 px-3 py-2.5 text-sm">
+                <div class="text-xs sr-muted">Handover</div>
+                <div>{{ order.payment_method|replace('_', ' ')|capitalize if order.payment_method else 'Payment arranged between you' }}{% if order.meetup_location %} · {{ order.meetup_location }}{% endif %}</div>
+                <div class="text-[11px] sr-muted mt-0.5">{{ offer_note }}</div>
+            </div>
+        </div>
+
+        {% if order.status == 'IN_PROGRESS' %}
+            <!-- Both sides confirm -->
+            <div class="mt-4 rounded-xl border border-base-300 p-4">
+                <h2 class="sr-section-title">Confirm the handover</h2>
+                <p class="text-sm sr-muted mt-0.5">The transaction completes when both of you confirm. Only confirm after the item {{ 'was handed over' if seller else 'is in your hands' }}{{ ' for the rental period' if rental }}.</p>
+                <ol class="mt-3 space-y-2 text-sm">
+                    <li class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center {{ 'bg-success text-success-content' if order.seller_confirmed_at else 'border border-base-300' }}">{% if order.seller_confirmed_at %}{{ icon('check', 'w-3 h-3') }}{% endif %}</span>
+                        Seller {{ 'confirmed the handover ' ~ (order.seller_confirmed_at|relative_time) if order.seller_confirmed_at else 'has not confirmed yet' }}{{ ' (you)' if seller }}
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center {{ 'bg-success text-success-content' if order.buyer_confirmed_at else 'border border-base-300' }}">{% if order.buyer_confirmed_at %}{{ icon('check', 'w-3 h-3') }}{% endif %}</span>
+                        Buyer {{ 'confirmed receiving it ' ~ (order.buyer_confirmed_at|relative_time) if order.buyer_confirmed_at else 'has not confirmed yet' }}{{ ' (you)' if not seller }}
+                    </li>
+                </ol>
+                <div class="flex flex-wrap gap-2 mt-4">
+                    {% if not i_confirmed %}
+                        <form method="POST" action="{{ url_for('confirm_order', order_id=order.order_id) }}"
+                              data-confirm="{{ ('Confirm that you handed the item to @' ~ other_username ~ '.') if seller else ('Confirm that you received the item from @' ~ other_username ~ '.') }}{{ ' This completes the transaction.' if they_confirmed else ' The transaction completes once they confirm too.' }}"
+                              data-confirm-title="{{ 'Confirm handover?' if seller else 'Confirm you received it?' }}" data-confirm-action="Confirm" data-confirm-style="brand">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn brand-button btn-sm rounded-lg">{{ icon('check', 'w-4 h-4') }} {{ 'I handed it over' if seller else 'I received it' }}</button>
+                        </form>
+                    {% else %}
+                        <span class="text-sm sr-muted self-center">You confirmed. Waiting for @{{ other_username }}.</span>
+                    {% endif %}
+                    {% if not (i_confirmed and they_confirmed) %}
+                        <form method="POST" action="{{ url_for('cancel_order', order_id=order.order_id) }}" class="ml-auto"
+                              data-confirm="The listing becomes available again{{ ' and @' ~ other_username ~ ' is notified' }}. This can't be undone; a new offer would start a new transaction."
+                              data-confirm-title="Cancel this transaction?" data-confirm-action="Cancel transaction">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-ghost btn-sm rounded-lg text-error">Cancel transaction</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        {% elif order.status == 'CANCELLED' %}
+            <p class="mt-4 text-sm rounded-xl border border-base-300 px-4 py-3">This transaction was cancelled{% if order.cancelled_at %} {{ order.cancelled_at|relative_time }}{% endif %}. The listing went back on the marketplace if it was still reserved.</p>
+        {% else %}
+            <p class="mt-4 text-sm rounded-xl border border-base-300 px-4 py-3">Completed {{ order.completed_at.strftime('%d %b %Y') if order.completed_at else '' }}.{% if rental and seller and order.listing_status == 'RENTED' %} When the item comes back, mark it returned from the listing page or your dashboard.{% endif %}</p>
+        {% endif %}
+    </section>
+
+    <div class="grid md:grid-cols-2 gap-4 mt-4">
+        <!-- Reviews -->
+        <section class="sr-card p-4 sm:p-5" aria-labelledby="reviewTitle">
+            <h2 id="reviewTitle" class="sr-section-title">Reviews</h2>
+            {% if order.status != 'COMPLETED' %}
+                <p class="text-sm sr-muted mt-1">You can review each other once both of you have confirmed.</p>
+            {% else %}
+                {% if order.my_review_id %}
+                    <div class="mt-2 text-sm"><div class="text-xs sr-muted">Your review</div><strong>{{ order.my_rating }}/5</strong>{% if order.my_review_comment %}<p class="mt-0.5 whitespace-pre-line">{{ order.my_review_comment }}</p>{% endif %}</div>
+                {% else %}
+                    <form method="POST" action="{{ url_for('submit_review', order_id=order.order_id) }}" class="mt-2 space-y-2.5">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <fieldset>
+                            <legend class="text-sm font-semibold">How was dealing with @{{ other_username }}?</legend>
+                            <div class="rating rating-md mt-1.5">
+                                {% for i in range(1, 6) %}<input type="radio" name="rating" value="{{ i }}" class="mask mask-star-2 bg-warning" aria-label="{{ i }} star{{ 's' if i > 1 }}" {{ 'required' if i == 1 }}>{% endfor %}
+                            </div>
+                        </fieldset>
+                        <textarea name="comment" rows="3" required minlength="10" maxlength="1000" class="textarea textarea-bordered textarea-sm w-full" placeholder="Describe your experience (at least 10 characters)"></textarea>
+                        <p class="text-[11px] sr-muted">Your review appears on their profile{% if order.role == 'buyer' %} and on the listing{% endif %}. It can't be edited, commented on or reacted to.</p>
+                        <button type="submit" class="btn brand-button btn-sm rounded-lg">Post review</button>
+                    </form>
+                {% endif %}
+                <div class="mt-4 text-sm border-t border-base-300 pt-3">
+                    <div class="text-xs sr-muted">@{{ other_username }}'s review of you</div>
+                    {% if order.their_review_id %}<strong>{{ order.their_rating }}/5</strong>{% if order.their_review_comment %}<p class="mt-0.5 whitespace-pre-line">{{ order.their_review_comment }}</p>{% endif %}
+                    {% else %}<span class="sr-muted">Not reviewed yet.</span>{% endif %}
+                </div>
+            {% endif %}
+        </section>
+
+        <!-- Timeline -->
+        <section class="sr-card p-4 sm:p-5" aria-labelledby="timelineTitle">
+            <h2 id="timelineTitle" class="sr-section-title">Timeline</h2>
+            <ol class="mt-2 space-y-2.5">
+                {% for e in events %}
+                    <li class="flex gap-2.5 text-sm">
+                        <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 {{ 'bg-error' if e.event == 'CANCELLED' else '' }}" style="{{ '' if e.event == 'CANCELLED' else 'background:var(--sr-accent)' }}"></span>
+                        <span>
+                            {{ event_text.get(e.event, e.event) }}{% if e.actor_username and e.event in ('CANCELLED', 'CREATED', 'RETURNED') %} by @{{ e.actor_username }}{% endif %}
+                            <span class="block text-[11px] sr-muted" title="{{ e.created_at.strftime('%d %b %Y, %I:%M %p') }}">{{ e.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+                        </span>
+                    </li>
+                {% else %}
+                    <li class="text-sm sr-muted">No events recorded.</li>
+                {% endfor %}
+            </ol>
+        </section>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# Shared bits for the transactions pages #}
+{% macro price(v) %}{% if v == 0 %}Free{% else %}₹{{ "{:,.0f}".format(v) }}{% endif %}{% endmacro %}
+{% macro order_status(o) -%}
+    {%- if o.status == 'COMPLETED' -%}<span class="sr-status sr-status-done">Completed</span>
+    {%- elif o.status == 'CANCELLED' -%}<span class="sr-status sr-status-bad">Cancelled</span>
+    {%- else -%}
+        {%- set mine = o.seller_confirmed_at if o.role == 'seller' else o.buyer_confirmed_at -%}
+        {%- if mine -%}<span class="sr-status sr-status-wait">Waiting for {{ 'buyer' if o.role == 'seller' else 'seller' }}</span>
+        {%- else -%}<span class="sr-status sr-status-ok">Your turn to confirm</span>{%- endif -%}
+    {%- endif -%}
+{%- endmacro %}

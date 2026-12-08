@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Reports | Silk Route{% endblock %}
+{% block page_heading %}Moderation{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">Reports</h1>
+    <p class="text-sm text-base-content/60 mt-0.5">Visible to administrators only. Hiding removes the post or comment for everyone.</p>
+
+    <nav class="seg-tabs mt-4" aria-label="Report type">
+        <a href="{{ url_for('admin_reports', status=status) }}" class="seg-tab {{ 'active' if kind == 'content' }}">
+            Posts and comments{% if open_counts.content_open %} <span class="seg-count">{{ open_counts.content_open }}</span>{% endif %}</a>
+        <a href="{{ url_for('admin_reports', kind='users', status=status) }}" class="seg-tab {{ 'active' if kind == 'users' }}">
+            Users{% if open_counts.users_open %} <span class="seg-count">{{ open_counts.users_open }}</span>{% endif %}</a>
+    </nav>
+
+    <nav class="flex gap-2 mt-3" aria-label="Report status">
+        {% for s in (['OPEN', 'REVIEWED', 'DISMISSED'] if kind == 'users' else ['OPEN', 'REVIEWED', 'ACTIONED', 'DISMISSED']) %}
+            <a href="{{ url_for('admin_reports', status=s, kind=kind if kind == 'users' else None) }}"
+               class="btn btn-sm rounded-lg {{ 'brand-button' if status == s else 'btn-ghost border border-base-300' }}">{{ s|capitalize }}</a>
+        {% endfor %}
+    </nav>
+
+    {% if kind == 'users' %}
+        {% if reports %}
+            <div class="bg-base-100 border border-base-300 rounded-xl divide-rows mt-4">
+                {% for r in reports %}
+                    <article class="p-4 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60">
+                            <span><strong class="text-base-content">{{ reason_labels.get(r.reason, r.reason) }}</strong>
+                                · reported by @{{ r.reporter_username }}
+                                {% if r.times_reported > 1 %}· reported {{ r.times_reported }} times in total{% endif %}</span>
+                            <span>{{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+                        </div>
+                        <div class="text-sm">
+                            {% if r.reported_is_active %}
+                                <a href="{{ url_for('user_profile', username=r.reported_username) }}" class="font-semibold hover:underline">{{ r.reported_name }}</a>
+                            {% else %}
+                                <span class="font-semibold">{{ r.reported_name }}</span> <span class="badge badge-sm">Deactivated</span>
+                            {% endif %}
+                            <span class="text-base-content/60">@{{ r.reported_username }}</span>
+                        </div>
+                        {% if r.details %}<p class="text-sm text-base-content/75 whitespace-pre-line bg-base-200 rounded-lg p-2.5">{{ r.details }}</p>{% endif %}
+                        {% if r.status == 'OPEN' %}
+                            <form method="POST" action="{{ url_for('admin_user_report_action', report_id=r.report_id) }}" class="flex flex-wrap gap-2 pt-1">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button name="action" value="reviewed" class="btn btn-sm rounded-lg btn-ghost border border-base-300">Reviewed</button>
+                                <button name="action" value="dismiss" class="btn btn-sm rounded-lg btn-ghost border border-base-300">Dismiss</button>
+                            </form>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="bg-base-100 border border-base-300 rounded-xl px-5 py-10 text-center mt-4">
+                <div class="font-semibold text-sm">No {{ status|lower }} user reports</div>
+            </div>
+        {% endif %}
+    {% elif reports %}
+        <div class="bg-base-100 border border-base-300 rounded-xl divide-rows mt-4">
+            {% for r in reports %}
+                <article class="p-4 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60">
+                        <span><strong class="text-base-content">{{ reason_labels.get(r.reason, r.reason) }}</strong>
+                            · {{ 'Comment' if r.comment_id else 'Post' }} by @{{ r.author_username }}
+                            · reported by @{{ r.reporter_username }}</span>
+                        <span>{{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+                    </div>
+                    <div class="text-sm">
+                        <a href="{{ url_for('community_post', post_id=r.post_id) }}{% if r.comment_id %}#c{{ r.comment_id }}{% endif %}" class="font-semibold hover:underline">{{ r.post_title }}</a>
+                        {% if r.post_deleted_at or r.comment_deleted_at %}<span class="badge badge-sm ml-1">Deleted by author</span>{% endif %}
+                        {% if r.post_hidden_at or r.comment_hidden_at %}<span class="badge badge-sm ml-1">Hidden</span>{% endif %}
+                    </div>
+                    <p class="text-sm text-base-content/75 whitespace-pre-line bg-base-200 rounded-lg p-2.5">{{ r.excerpt }}</p>
+                    {% if r.details %}<p class="text-xs text-base-content/70">Reporter's note: {{ r.details }}</p>{% endif %}
+                    {% if r.status == 'OPEN' %}
+                        <form method="POST" action="{{ url_for('admin_report_action', report_id=r.report_id) }}" class="flex flex-wrap gap-2 pt-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button name="action" value="hide" class="btn btn-sm rounded-lg btn-error btn-outline">Hide {{ 'comment' if r.comment_id else 'post' }}</button>
+                            <button name="action" value="reviewed" class="btn btn-sm rounded-lg btn-ghost border border-base-300">Reviewed, keep</button>
+                            <button name="action" value="dismiss" class="btn btn-sm rounded-lg btn-ghost border border-base-300">Dismiss</button>
+                        </form>
+                    {% endif %}
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-base-100 border border-base-300 rounded-xl px-5 py-10 text-center mt-4">
+            <div class="font-semibold text-sm">No {{ status|lower }} reports</div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

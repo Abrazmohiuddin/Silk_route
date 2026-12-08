@@ -1,0 +1,81 @@
+{# Clips, one full-height slide each. Needs: items. Used by the Clips page and /clips/more. #}
+{% from "_icons.html" import icon %}
+{% for p in items %}
+<section class="short" id="short-{{ p.post_id }}" data-short="{{ p.post_id }}" aria-label="Clip by {{ p.author_name }}">
+    <div class="short-stage">
+        <video class="short-video" src="{{ url_for('media_file', key=p.video.key) }}" preload="none" playsinline loop muted
+               {% if p.video.poster %}poster="{{ url_for('media_poster', key=p.video.key) }}"{% endif %}
+               aria-label="{{ p.title }}"></video>
+        <button type="button" class="short-tap" data-short-toggle aria-label="Play or pause"></button>
+        <span class="short-paused" aria-hidden="true">{{ icon('play') }}</span>
+        <button type="button" class="short-sound" data-short-sound aria-label="Turn sound on">Sound off</button>
+        <div class="short-progress"><span></span></div>
+        <div class="short-error" hidden>
+            <span>Couldn't play this video.</span>
+            <button type="button" class="btn btn-xs rounded-md" data-short-retry>Try again</button>
+        </div>
+
+        <div class="short-info">
+            <div class="flex items-center gap-2">
+                <a href="{{ url_for('user_profile', username=p.author_username) }}" class="avatar-chip avatar-round w-8 h-8 text-[11px] shrink-0">
+                    {% if p.author_avatar_url %}<img src="{{ p.author_avatar_url }}" alt="">{% else %}{{ p.author_name|initials }}{% endif %}
+                </a>
+                <a href="{{ url_for('user_profile', username=p.author_username) }}" class="min-w-0 leading-tight hover:underline">
+                    <span class="block font-semibold text-sm truncate">{{ p.author_name }}</span>
+                    <span class="block text-[11px] opacity-80 truncate">@{{ p.author_username }}</span>
+                </a>
+                {% if not p.is_mine %}
+                    <form method="POST" action="{{ url_for('follow_user', username=p.author_username) }}" class="js-follow" data-user="{{ p.author_username }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="follow_action" value="{{ 'unfollow' if p.i_follow_author else 'follow' }}">
+                        <button type="submit" class="btn btn-xs rounded-md {{ 'btn-following' if p.i_follow_author else 'brand-button' }}">{{ 'Following' if p.i_follow_author else 'Follow' }}</button>
+                    </form>
+                {% endif %}
+            </div>
+            <p class="text-sm mt-1.5 cm-body line-clamp-2">{{ p.title }}</p>
+            <p class="text-[11px] opacity-75 mt-0.5"><time title="{{ p.created_at.strftime('%d %b %Y, %I:%M %p') }}">{{ p.created_at|relative_time }}</time></p>
+        </div>
+    </div>
+
+    <div class="short-rail">
+        <form method="POST" action="{{ url_for('community_like_post', post_id=p.post_id) }}" class="js-toggle">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('short_link', post_id=p.post_id) }}">
+            <input type="hidden" name="like_action" value="{{ 'unlike' if p.liked else 'like' }}" data-toggle-field data-on="like" data-off="unlike">
+            <button type="submit" class="rail-btn like-btn" aria-pressed="{{ 'true' if p.liked else 'false' }}" aria-label="Like">
+                {{ icon('heart') }}<span data-count>{{ p.like_count }}</span>
+            </button>
+        </form>
+        <a href="{{ url_for('community_post', post_id=p.post_id) }}#comments" class="rail-btn" data-open-comments="{{ url_for('community_comments_panel', post_id=p.post_id) }}" aria-label="Comments">
+            {{ icon('comment') }}<span>{{ p.comment_count }}</span>
+        </a>
+        <form method="POST" action="{{ url_for('community_save_post', post_id=p.post_id) }}" class="js-toggle">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('short_link', post_id=p.post_id) }}">
+            <input type="hidden" name="save_action" value="{{ 'unsave' if p.saved else 'save' }}" data-toggle-field data-on="save" data-off="unsave">
+            <button type="submit" class="rail-btn" aria-pressed="{{ 'true' if p.saved else 'false' }}" aria-label="Save">
+                {{ icon('bookmark') }}<span data-label data-on-text="Saved" data-off-text="Save">{{ 'Saved' if p.saved else 'Save' }}</span>
+            </button>
+        </form>
+        <button type="button" class="rail-btn" data-share-post="{{ p.post_id }}" data-share-url="{{ url_for('short_link', post_id=p.post_id, _external=True) }}" data-share-title="{{ p.title }}" aria-label="Share">
+            {{ icon('share') }}<span>{{ p.share_count or 'Share' }}</span>
+        </button>
+        <div class="dd">
+            <button type="button" class="rail-btn" data-dd aria-haspopup="menu" aria-expanded="false" aria-label="More options">{{ icon('more') }}</button>
+            <div class="dd-menu menu p-1" role="menu" hidden style="top:auto;bottom:0;right:calc(100% + 6px)">
+                {% if p.is_mine %}
+                    <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('community_edit_post', post_id=p.post_id) }}">{{ icon('edit', 'w-4 h-4') }} Edit caption</a>
+                    <form method="POST" action="{{ url_for('community_delete_post', post_id=p.post_id) }}" data-confirm="This Clip and its video will be deleted for everyone." data-confirm-title="Delete this Clip?" data-confirm-action="Delete">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ url_for('shorts') }}">
+                        <button type="submit" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200 text-error">{{ icon('trash', 'w-4 h-4') }} Delete</button>
+                    </form>
+                {% else %}
+                    <button type="button" role="menuitem" class="menu-item w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" data-report-content="post" data-report-id="{{ p.post_id }}" data-report-label="Clip">{{ icon('flag', 'w-4 h-4') }} Report</button>
+                {% endif %}
+                <a role="menuitem" class="menu-item flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-base-200" href="{{ url_for('community_post', post_id=p.post_id) }}">{{ icon('link', 'w-4 h-4') }} Open as post</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endfor %}

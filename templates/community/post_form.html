@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit post' if post else 'New post' }} | Community | Silk Route{% endblock %}
+{% block page_heading %}Community{% endblock %}
+{% block head %}{% include "community/_styles.html" %}{% endblock %}
+
+{% block content %}
+{% set is_short = post and post.post_kind == 'SHORT' %}
+<div class="max-w-2xl mx-auto">
+    <a href="{{ url_for('community_post', post_id=post.post_id) if post else url_for('community_feed') }}" class="btn btn-ghost btn-sm rounded-lg -ml-2 mb-2">&larr; {{ 'Back to post' if post else 'Community' }}</a>
+
+    <form method="POST" enctype="multipart/form-data" class="cm-card p-4 sm:p-6 space-y-5" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+            <h1 class="font-display text-xl font-extrabold tracking-tight">{{ ('Edit Clip' if is_short else 'Edit post') if post else 'New post' }}</h1>
+            <p class="text-sm sr-muted mt-0.5">{{ 'You can change the caption and category. To change the video, delete this Clip and upload a new one.' if is_short else 'Visible to signed-in students from your university.' }}</p>
+        </div>
+
+        {% if errors.form %}
+            <div role="alert" class="alert alert-error rounded-xl py-3 text-sm">{{ errors.form }}</div>
+        {% endif %}
+
+        <fieldset>
+            <legend class="text-sm font-semibold mb-2">Category</legend>
+            <div class="flex flex-wrap gap-2">
+                {% for c in categories %}
+                    <label class="chip cursor-pointer {{ 'active' if values.category == c.code else '' }}">
+                        <input type="radio" name="category" value="{{ c.code }}" class="sr-only" {{ 'checked' if values.category == c.code else '' }} required>
+                        {{ c.label }}
+                    </label>
+                {% endfor %}
+            </div>
+            {% if errors.category %}<p class="text-error text-xs mt-1.5">{{ errors.category }}</p>{% endif %}
+        </fieldset>
+
+        <div>
+            <label for="title" class="text-sm font-semibold">{{ 'Caption' if is_short else 'Title' }}</label>
+            <input id="title" name="title" type="text" value="{{ values.title or '' }}" required
+                   minlength="{{ limits.TITLE_MIN }}" maxlength="{{ limits.TITLE_MAX }}"
+                   class="input input-bordered w-full mt-1.5 rounded-lg {{ 'input-error' if errors.title else '' }}"
+                   placeholder="What's it about?">
+            {% if errors.title %}<p class="text-error text-xs mt-1.5">{{ errors.title }}</p>{% endif %}
+        </div>
+
+        {% if is_short %}
+            <input type="hidden" name="body" value="">
+            {% if video %}
+                <div class="player paused max-w-[240px]" data-player data-duration="{{ (video.duration_ms or 0) / 1000 }}">
+                    <video src="{{ url_for('media_file', key=video.key) }}" preload="metadata" playsinline
+                           {% if video.poster %}poster="{{ url_for('media_poster', key=video.key) }}"{% endif %}></video>
+                </div>
+            {% endif %}
+        {% else %}
+        <div>
+            <div class="flex items-baseline justify-between">
+                <label for="body" class="text-sm font-semibold">Details <span class="font-normal text-base-content/50">(optional)</span></label>
+                <span class="text-[11px] text-base-content/50"><span id="bodyCount">{{ (values.body or '')|length }}</span> / {{ "{:,}".format(limits.BODY_MAX) }}</span>
+            </div>
+            <textarea id="body" name="body" rows="8" maxlength="{{ limits.BODY_MAX }}"
+                      class="textarea textarea-bordered w-full mt-1.5 rounded-lg text-[15px] leading-relaxed {{ 'textarea-error' if errors.body else '' }}"
+                      placeholder="Add context, dates, places, or what you need help with.">{{ values.body or '' }}</textarea>
+            {% if errors.body %}<p class="text-error text-xs mt-1.5">{{ errors.body }}</p>{% endif %}
+        </div>
+
+        <div>
+            <div class="text-sm font-semibold">Images <span class="font-normal text-base-content/50">(optional, up to {{ limits.MAX_IMAGES_PER_POST }}, PNG/JPG/WEBP, 2 MB each)</span></div>
+            {% if images %}
+                <div class="flex flex-wrap gap-2 mt-2">
+                    {% for img in images %}
+                        <label class="relative cursor-pointer">
+                            <img src="{{ img.image_url }}" alt="" class="cm-thumb bg-base-200">
+                            <span class="absolute inset-x-1 bottom-1 flex items-center gap-1 text-[11px] font-semibold bg-base-100/90 rounded px-1.5 py-0.5">
+                                <input type="checkbox" name="remove_image" value="{{ img.image_id }}" class="checkbox checkbox-xs"> Remove
+                            </span>
+                        </label>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <input type="file" name="images" multiple accept="image/png,image/jpeg,image/webp"
+                   class="file-input file-input-bordered file-input-sm w-full mt-2 rounded-lg {{ 'file-input-error' if errors.images else '' }}">
+            {% if errors.images %}<p class="text-error text-xs mt-1.5">{{ errors.images }}</p>{% endif %}
+        </div>
+
+        <div>
+            <div class="text-sm font-semibold">Video <span class="font-normal sr-muted">(optional, one per post, MP4 or WebM, up to 3 minutes and 100 MB)</span></div>
+            {% if video %}
+                <div class="player paused mt-2" data-player data-duration="{{ (video.duration_ms or 0) / 1000 }}">
+                    <video src="{{ url_for('media_file', key=video.key) }}" preload="metadata" playsinline
+                           {% if video.poster %}poster="{{ url_for('media_poster', key=video.key) }}"{% endif %}></video>
+                </div>
+                <label class="inline-flex items-center gap-2 text-sm mt-2 cursor-pointer">
+                    <input type="checkbox" name="remove_video" value="1" class="checkbox checkbox-sm"> Remove this video
+                </label>
+            {% endif %}
+            {% if av_available %}
+                <input type="file" name="video" accept="video/mp4,video/webm,video/quicktime"
+                       class="file-input file-input-bordered file-input-sm w-full mt-2 rounded-lg {{ 'file-input-error' if errors.video else '' }}">
+                <p class="text-[11px] sr-muted mt-1">Videos are checked on the server. iPhone HEVC videos need "Most Compatible" in Camera settings.</p>
+            {% else %}
+                <p class="text-xs sr-muted mt-1.5 border border-base-300 rounded-lg px-3 py-2">Video uploads are switched off on this server because FFmpeg isn't installed. Images and text still work.</p>
+            {% endif %}
+            {% if errors.video %}<p class="text-error text-xs mt-1.5">{{ errors.video }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+            <a href="{{ url_for('community_post', post_id=post.post_id) if post else url_for('community_feed') }}" class="btn btn-ghost btn-sm rounded-lg">Cancel</a>
+            <button type="submit" class="btn brand-button btn-sm rounded-lg">{{ 'Save changes' if post else 'Post' }}</button>
+        </div>
+    </form>
+</div>
+<script>
+    (function () {
+        const body = document.getElementById("body"), count = document.getElementById("bodyCount");
+        if (body && count) body.addEventListener("input", function () { count.textContent = body.value.length; });
+        document.querySelectorAll('input[name="category"]').forEach(function (radio) {
+            radio.addEventListener("change", function () {
+                document.querySelectorAll('input[name="category"]').forEach(function (r) {
+                    r.closest("label").classList.toggle("active", r.checked);
+                });
+            });
+        });
+        // One submit only: block a second click while the first is sending
+        const form = document.querySelector("form[enctype]");
+        form.addEventListener("submit", function () {
+            const b = form.querySelector('button[type="submit"]');
+            setTimeout(function () { b.disabled = true; b.textContent = form.querySelector('input[type="file"][name="video"]') && form.querySelector('input[name="video"]').files.length ? "Uploading video…" : "Saving…"; }, 0);
+        });
+    })();
+</script>
+{% endblock %}

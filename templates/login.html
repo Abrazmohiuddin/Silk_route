@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from '_turnstile.html' import turnstile with context %}
+{% block title %}Log In | Silk Route{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-6 space-y-3">
+    <div class="card auth-card">
+        <div class="card-body">
+            <img src="{{ url_for('static', filename='images/silk-route-logo-256.png') }}" alt="" class="auth-logo" width="64" height="64">
+            <h1 class="auth-title text-center mt-3">Welcome back</h1>
+            <p class="text-sm sr-muted text-center mb-4">Log in with your university email or username.</p>
+
+            <form method="POST" action="{{ url_for('login') }}" class="space-y-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="label text-sm font-medium" for="identifier">Email or Username</label>
+                    <input type="text" id="identifier" name="identifier" value="{{ identifier }}" required
+                           autocomplete="username" maxlength="255"
+                           placeholder="numan_cse or name@iust.ac.in" class="input input-bordered w-full" />
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between">
+                        <label class="label text-sm font-medium" for="password">Password</label>
+                        <a href="{{ url_for('forgot_password') }}" class="link link-hover text-xs text-base-content/70">Forgot password?</a>
+                    </div>
+                    <input type="password" id="password" name="password" required autocomplete="current-password"
+                           placeholder="Your password" class="input input-bordered w-full" />
+                </div>
+
+                {% if captcha_required %}
+                    <p class="text-xs sr-muted">After several unsuccessful attempts, please also complete this check.</p>
+                    {{ turnstile('login') }}
+                    {% if captcha_error %}<p class="text-error text-xs">{{ captcha_error }}</p>{% endif %}
+                {% endif %}
+
+                <button type="submit" class="btn brand-button w-full mt-2"
+                        {% if captcha_required and captcha_state == 'unavailable' %}disabled{% endif %}>Log in</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card auth-card">
+        <div class="card-body">
+            <h2 class="font-display text-base font-extrabold">New to Silk Route?</h2>
+            <p class="text-sm text-base-content/70">Pick your university to create a student account with your university email.</p>
+
+            <form method="GET" action="{{ url_for('register') }}" class="mt-2">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label class="sr-only" for="signup-university">University</label>
+                    <!-- The select shows only the short name, so it never runs under the arrow;
+                         the full name is shown underneath. pr-10 keeps room for the arrow. -->
+                    <select id="signup-university" name="university" aria-describedby="signup-university-name"
+                            class="select select-bordered w-full min-w-0 sm:flex-1 pr-10">
+                        {% for uni in universities %}
+                            <option value="{{ uni.code }}" title="{{ uni.name }}" data-full-name="{{ uni.name }}"
+                                    {% if uni.code == default_university %}selected{% endif %}>{{ uni.short_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-outline w-full sm:w-auto shrink-0 whitespace-nowrap">Create student account</button>
+                </div>
+                <p id="signup-university-name" class="text-xs text-base-content/60 mt-1.5 truncate">
+                    {% for uni in universities %}{% if uni.code == default_university %}{{ uni.name }}{% endif %}{% endfor %}
+                </p>
+            </form>
+            <script>
+                // Keep the full university name under the selector in sync
+                (function () {
+                    const select = document.getElementById("signup-university");
+                    const label = document.getElementById("signup-university-name");
+                    if (!select || !label) return;
+                    select.addEventListener("change", function () {
+                        label.textContent = select.selectedOptions[0].dataset.fullName || "";
+                    });
+                })();
+            </script>
+        </div>
+    </div>
+</div>
+{% endblock %}

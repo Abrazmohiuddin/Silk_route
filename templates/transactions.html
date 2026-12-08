@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Transactions | Silk Route{% endblock %}
+{% block page_heading %}Transactions{% endblock %}
+{% from "_tx_macros.html" import price, order_status %}
+{% from "_icons.html" import icon %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <div>
+        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight">Transactions</h1>
+        <p class="text-sm sr-muted mt-0.5">A transaction starts when an offer is accepted and completes when both the seller and the buyer confirm the handover.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 mt-4">
+        <nav class="seg-tabs" aria-label="Transactions">
+            {% for key, label, n in [('all', 'All', none), ('purchases', 'Purchases', counts.purchases), ('sales', 'Sales', counts.sales)] %}
+                <a href="{{ url_for('transactions', tab=(key if key != 'all' else none), status=(status or none)) }}" class="seg-tab {{ 'active' if tab == key }}">{{ label }}{% if n is not none %} <span class="sr-muted font-medium">{{ n }}</span>{% endif %}</a>
+            {% endfor %}
+        </nav>
+        <nav class="chip-row" aria-label="Status">
+            {% for key, label in [('', 'Any status'), ('IN_PROGRESS', 'In progress'), ('COMPLETED', 'Completed'), ('CANCELLED', 'Cancelled')] %}
+                <a href="{{ url_for('transactions', tab=(tab if tab != 'all' else none), status=(key or none)) }}" class="chip {{ 'active' if status == key }}">{{ label }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+
+    <div class="sr-card mt-4 divide-rows">
+        {% for o in orders %}
+            {% set other = o.buyer_username if o.role == 'seller' else o.seller_username %}
+            <a href="{{ url_for('transaction_detail', order_id=o.order_id) }}" class="flex items-center gap-3 px-4 py-3 no-underline text-base-content hover:bg-base-200">
+                <span class="w-12 h-12 rounded-lg overflow-hidden bg-base-200 shrink-0 flex items-center justify-center sr-muted">
+                    {% if o.listing_image_url %}<img src="{{ o.listing_image_url }}" alt="" class="w-full h-full object-cover" loading="lazy">{% else %}{{ icon('box', 'w-5 h-5') }}{% endif %}
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span class="block font-semibold text-sm truncate">{{ o.listing_title }}</span>
+                    <span class="block text-xs sr-muted truncate">
+                        <span class="tag">{{ 'Sale' if o.role == 'seller' else 'Purchase' }}</span>
+                        {{ 'to' if o.role == 'seller' else 'from' }} @{{ other }} · {{ price(o.offered_price) }} · {{ o.created_at.strftime('%d %b %Y') }}
+                    </span>
+                </span>
+                {{ order_status(o) }}
+                {% if o.status == 'COMPLETED' and not o.my_review_id %}<span class="tag tag-accent hidden sm:inline-flex">Review</span>{% endif %}
+            </a>
+        {% else %}
+            <div class="sr-empty">
+                <strong>No transactions{{ ' here' if tab != 'all' or status }}</strong>
+                When a seller accepts your offer, or you accept one, the transaction shows here.
+                <div class="mt-3"><a href="{{ url_for('index') }}" class="btn btn-ghost btn-sm rounded-lg border border-base-300">Browse listings</a></div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

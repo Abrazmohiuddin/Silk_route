@@ -1,0 +1,34 @@
+{# What a notification says, after the actor's name. Shared by Notifications and the dashboard. #}
+{% macro notification_text(n) -%}
+{% if n.kind == 'OFFER_RECEIVED' %}
+    offered {{ format_price(n.offered_price) if n.offered_price is not none else '' }} on “{{ n.listing_title or 'your listing' }}”
+{% elif n.kind == 'OFFER_ACCEPTED' %}
+    accepted your offer on “{{ n.listing_title or 'a listing' }}”
+{% elif n.kind == 'OFFER_REJECTED' %}
+    declined your offer on “{{ n.listing_title or 'a listing' }}”
+{% elif n.kind == 'NEW_MESSAGE' %}
+    sent you a message
+{% elif n.kind == 'POST_COMMENT' %}
+    commented on your post “{{ n.post_title }}”
+{% elif n.kind == 'COMMENT_REPLY' %}
+    replied to your comment on “{{ n.post_title }}”
+{% elif n.kind == 'POST_LIKE' %}
+    liked your post “{{ n.post_title }}”
+{% elif n.kind == 'COMMENT_LIKE' %}
+    liked your comment on “{{ n.post_title }}”
+{% elif n.kind == 'FOLLOW' %}
+    started following you
+{% elif n.kind == 'OFFER_WITHDRAWN' %}
+    withdrew their offer on “{{ n.listing_title or 'your listing' }}”
+{% elif n.kind == 'ORDER_CONFIRMED' %}
+    confirmed the handover for “{{ n.listing_title or 'a listing' }}”. Confirm too to complete it.
+{% elif n.kind == 'ORDER_COMPLETED' %}
+    confirmed, so “{{ n.listing_title or 'the transaction' }}” is complete. You can leave a review.
+{% elif n.kind == 'ORDER_CANCELLED' %}
+    cancelled the transaction for “{{ n.listing_title or 'a listing' }}”
+{% elif n.kind == 'MESSAGE_REACTION' %}
+    reacted to your message
+{% elif n.kind == 'REVIEW_RECEIVED' %}
+    left you a review for “{{ n.listing_title or 'a transaction' }}”
+{% endif %}
+{%- endmacro %}

@@ -1,0 +1,56 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1 class="font-display text-2xl font-extrabold">Overview</h1>
+<p class="text-sm sr-muted">Live numbers from the Silk Route database.</p>
+
+{% macro stat(n, label, sub='', href=None) -%}
+<{{ 'a' if href else 'div' }} {% if href %}href="{{ href }}"{% endif %} class="adm-card adm-stat block no-underline hover:border-[#A3D900]">
+    <div class="l">{{ label }}</div>
+    <div class="n">{{ '{:,}'.format(n) }}</div>
+    {% if sub %}<div class="s">{{ sub }}</div>{% endif %}
+</{{ 'a' if href else 'div' }}>
+{%- endmacro %}
+
+<h2 class="sr-section-title mt-5 mb-2">Students</h2>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    {{ stat(stats.users_total, 'Registered', stats.users_demo ~ ' demo accounts', url_for('admin.users')) }}
+    {{ stat(stats.users_verified, 'Verified email', (stats.users_total - stats.users_verified) ~ ' not verified', url_for('admin.users', state='unverified')) }}
+    {{ stat(stats.users_active, 'Active', stats.users_self_deactivated ~ ' deactivated by themselves', url_for('admin.users', state='active')) }}
+    {{ stat(stats.users_suspended, 'Suspended', '', url_for('admin.users', state='suspended')) }}
+</div>
+
+<h2 class="sr-section-title mt-6 mb-2">Marketplace and community</h2>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    {{ stat(stats.listings_total, 'Listings', stats.listings_available ~ ' available', url_for('admin.listings')) }}
+    {{ stat(stats.listings_sold, 'Sold or rented', '', url_for('admin.listings', status='SOLD')) }}
+    {{ stat(stats.listings_removed, 'Removed', stats.listings_removed_admin ~ ' by an admin', url_for('admin.listings', status='REMOVED')) }}
+    {{ stat(stats.transactions_total, 'Transactions', stats.transactions_completed ~ ' completed') }}
+    {{ stat(stats.posts_total, 'Community posts', stats.posts_hidden ~ ' hidden (posts and Clips)', url_for('admin.community')) }}
+    {{ stat(stats.clips_total, 'Clips', '', url_for('admin.community', kind='clips')) }}
+    {{ stat(stats.reports_open, 'Open reports', stats.reports_users ~ ' users · ' ~ stats.reports_listings ~ ' listings · ' ~ stats.reports_posts ~ ' posts · ' ~ stats.reports_comments ~ ' comments', url_for('admin.reports')) }}
+</div>
+
+<h2 class="sr-section-title mt-6 mb-2">Last 7 days</h2>
+<div class="grid grid-cols-3 gap-3">
+    {{ stat(stats.users_new_7d, 'New sign-ups') }}
+    {{ stat(stats.listings_new_7d, 'New listings') }}
+    {{ stat(stats.posts_new_7d, 'New posts and Clips') }}
+</div>
+
+<div class="flex items-center justify-between mt-6 mb-2">
+    <h2 class="sr-section-title">Recent admin activity</h2>
+    <a href="{{ url_for('admin.activity') }}" class="text-xs font-semibold link link-hover">Full log</a>
+</div>
+<div class="adm-card adm-table-wrap">
+    {% if recent %}
+    <table class="adm-table">
+        {% for r in recent %}
+        <tr><td class="whitespace-nowrap sr-muted">{{ r.created_at.strftime('%d %b, %H:%M') }}</td>
+            <td><b>{{ r.action.replace('_', ' ')|capitalize }}</b> {% if r.target_label %}· {{ r.target_label }}{% endif %}</td>
+            <td class="sr-muted">{{ r.reason or '' }}</td></tr>
+        {% endfor %}
+    </table>
+    {% else %}<p class="p-4 text-sm sr-muted">No admin actions yet.</p>{% endif %}
+</div>
+{% endblock %}
